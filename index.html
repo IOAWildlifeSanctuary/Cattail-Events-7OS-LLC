@@ -14,7 +14,7 @@
         }
 
         body {
-           background-color: #E96174;
+            background-color: #E96174;
             color: #FFB875;
             font-family: Arial, Helvetica, sans-serif;
             font-size: 15px;
@@ -44,45 +44,49 @@
             margin-bottom: 30px;
         }
 
-                .enter-button {
+        .enter-button {
             display: inline-block;
             background-color: #B83250;
             color: #FFFFFF;
-        
+
             font-family: Arial, Helvetica, sans-serif;
             font-size: 15px;
             padding: 14px 32px;
-        
+
             border: 5px solid #92243E;
             border-radius: 6px;
-        
+
             box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
-        
+
             text-decoration: none;
             cursor: pointer;
-        
+
             transition: background-color 0.3s ease,
                         transform 0.3s ease,
                         box-shadow 0.3s ease;
         }
-        
+
         .enter-button:hover {
             background-color: #A92D49;
             transform: translateY(-3px);
             box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
         }
-        
+
         .enter-button:active {
             transform: translateY(2px);
             box-shadow: 0 2px 5px rgba(80, 16, 32, 0.25);
         }
 
-          <!-- Transparent PNG Below Button -->
-        <img
-            src="images/footer.png"
-            alt=""
-            class="bottom-image"
-        >
+        /* Transparent Footer Image */
+        .bottom-image {
+            display: block;
+            width: 300px;
+            max-width: 90%;
+            height: auto;
+            margin-top: 30px;
+            background: transparent;
+        }
+
     </style>
 </head>
 
@@ -101,6 +105,13 @@
         <a href="waters.html" class="enter-button">
             Enter the Waters
         </a>
+
+        <!-- Transparent PNG Below Button -->
+        <img
+            src="images/footer.png"
+            alt=""
+            class="bottom-image"
+        >
 
     </main>
 
