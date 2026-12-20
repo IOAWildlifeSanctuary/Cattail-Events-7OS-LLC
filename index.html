@@ -44,40 +44,37 @@
             margin-bottom: 30px;
         }
 
-        .enter-button {
+                .enter-button {
             display: inline-block;
-
-            background-color: #FFB875;
-            color: #301008;
-
+            background-color: #B83250;
+            color: #FFFFFF;
+        
             font-family: Arial, Helvetica, sans-serif;
             font-size: 15px;
-
             padding: 14px 32px;
-      
-            /* Dark pink outline */
-            border: 3px solid #B83250;
-            
-            /* Rounded corners */
+        
+            border: 3px solid #92243E;
             border-radius: 6px;
-            
-            /* Soft drop shadow */
+        
             box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
-
+        
             text-decoration: none;
             cursor: pointer;
-
+        
             transition: background-color 0.3s ease,
-                        transform 0.3s ease;
+                        transform 0.3s ease,
+                        box-shadow 0.3s ease;
         }
-
+        
         .enter-button:hover {
-            background-color: #FFA552;
-            transform: scale(1.05);
+            background-color: #A92D49;
+            transform: translateY(-3px);
+            box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
         }
-
+        
         .enter-button:active {
-            transform: scale(0.98);
+            transform: translateY(2px);
+            box-shadow: 0 2px 5px rgba(80, 16, 32, 0.25);
         }
     </style>
 </head>
