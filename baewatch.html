@@ -1,0 +1,908 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cattail | The Bae Watch</title>
+
+    <style>
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #E96174;
+            color: #FFFFFF;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 15px;
+            min-height: 100vh;
+        }
+
+        /* Main Page Container */
+
+        .baewatch-container {
+            width: 100%;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 25px;
+        }
+
+        /* Page Header */
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .logo {
+            width: 250px;
+            max-width: 90%;
+            height: auto;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 {
+            font-size: 36px;
+            color: #FFFFFF;
+            margin-bottom: 10px;
+        }
+
+        .page-header p {
+            font-size: 16px;
+        }
+
+        /* Setup Notice */
+
+        .setup-notice {
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 25px;
+        }
+
+        /* Bae Watch Cards */
+
+        .baewatch-card {
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 25px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+        }
+
+        .baewatch-card h2 {
+            color: #FFB875;
+            font-size: 26px;
+            margin-bottom: 10px;
+        }
+
+        .card-description {
+            font-style: italic;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        /* Main Chat Layout */
+
+        .chat-layout {
+            display: grid;
+            grid-template-columns: 1.5fr 1fr;
+            gap: 25px;
+            align-items: start;
+        }
+
+        /* Display Name */
+
+        .profile-form {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .profile-form input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* Input Fields */
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 14px;
+            background-color: #FFFFFF;
+            color: #92243E;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 15px;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            outline: 3px solid #FFB875;
+        }
+
+        label {
+            color: #FFB875;
+            font-weight: bold;
+        }
+
+        /* Chat Header */
+
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .chat-header h2 {
+            margin-bottom: 0;
+        }
+
+        .online-count {
+            color: #FFB875;
+            font-size: 13px;
+        }
+
+        /* Chat Message Window */
+
+        .chat-messages {
+            height: 450px;
+            overflow-y: auto;
+            background-color: #A92D49;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .system-message {
+            text-align: center;
+            color: #FFB875;
+            font-size: 13px;
+            font-style: italic;
+            line-height: 1.5;
+            padding: 15px;
+        }
+
+        /* Individual Messages */
+
+        .message {
+            background-color: #B83250;
+            border-radius: 6px;
+            padding: 14px;
+            margin-bottom: 15px;
+            overflow-wrap: anywhere;
+        }
+
+        .message-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .username {
+            color: #FFB875;
+            font-weight: bold;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: #FFFFFF;
+        }
+
+        .message-text {
+            line-height: 1.5;
+        }
+
+        /* Chat Input */
+
+        .chat-form {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .chat-form input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* General Buttons */
+
+        .action-button {
+            background-color: #92243E;
+            color: #FFFFFF;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            padding: 12px 18px;
+            font-family: inherit;
+            font-size: 15px;
+            cursor: pointer;
+
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .action-button:hover {
+            background-color: #FFB875;
+            color: #92243E;
+            transform: translateY(-3px);
+        }
+
+        .action-button:active {
+            transform: translateY(2px);
+        }
+
+        /* Breakout Rooms */
+
+        .room-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .breakout-room {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background-color: #A92D49;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            padding: 15px;
+        }
+
+        .room-icon {
+            font-size: 26px;
+            color: #FFB875;
+        }
+
+        .room-info {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .room-info h3 {
+            font-size: 18px;
+            color: #FFFFFF;
+            margin-bottom: 5px;
+        }
+
+        .room-description {
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 8px;
+        }
+
+        .room-capacity {
+            font-size: 12px;
+            color: #FFB875;
+        }
+
+        .join-button {
+            min-width: 65px;
+        }
+
+        /* Active Room */
+
+        .breakout-room.active {
+            border-color: #FFB875;
+        }
+
+        /* Create Room Form */
+
+        .create-room-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .create-room-form textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        /* Room Navigation */
+
+        .room-navigation {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        /* Community Guidelines */
+
+        .community-guidelines {
+            font-size: 13px;
+            line-height: 1.8;
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        .community-guidelines strong {
+            color: #FFB875;
+        }
+
+        /* Keyboard Navigation */
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid #FFB875;
+            outline-offset: 4px;
+        }
+
+        /* Return Buttons */
+
+        .return-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            row-gap: 35px;
+            column-gap: 20px;
+            margin-top: 40px;
+        }
+
+        .return-button {
+            display: inline-block;
+            background-color: #B83250;
+            color: #FFFFFF;
+
+            padding: 14px 32px;
+            border: 5px solid #92243E;
+            border-radius: 6px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+
+            text-decoration: none;
+
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .return-button:hover {
+            background-color: #A92D49;
+            transform: translateY(-3px);
+        }
+
+        /* Footer Image */
+
+        .bottom-image {
+            display: block;
+            width: 300px;
+            max-width: 90%;
+            height: auto;
+            margin: 30px auto 0;
+        }
+
+        /* Tablet Layout */
+
+        @media (max-width: 850px) {
+
+            .chat-layout {
+                grid-template-columns: 1fr;
+            }
+
+        }
+
+        /* Mobile Layout */
+
+        @media (max-width: 650px) {
+
+            .baewatch-container {
+                padding: 25px 15px;
+            }
+
+            .baewatch-card {
+                padding: 20px;
+            }
+
+            .page-header h1 {
+                font-size: 30px;
+            }
+
+            .chat-messages {
+                height: 350px;
+            }
+
+            .profile-form {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .breakout-room {
+                gap: 10px;
+                padding: 12px;
+            }
+
+            .room-info h3 {
+                font-size: 16px;
+            }
+
+            .action-button {
+                padding: 12px;
+            }
+
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <main class="baewatch-container">
+
+        <!-- Page Header -->
+
+        <header class="page-header">
+
+            <img
+                src="images/logo3.png"
+                alt="Cattail Event Logo"
+                class="logo"
+            >
+
+            <h1>The Bae Watch</h1>
+
+            <p>Make waves. Make connections.</p>
+
+        </header>
+
+        <!-- Temporary Setup Notice -->
+
+        <p class="setup-notice">
+            Live chat and breakout sessions are coming soon!
+        </p>
+
+        <!-- Guest Display Name -->
+
+        <section class="baewatch-card">
+
+            <h2>Introduce Yourself</h2>
+
+            <p class="card-description">
+                Choose a name before entering the conversation.
+            </p>
+
+            <form class="profile-form" id="profile-form">
+
+                <input
+                    type="text"
+                    id="display-name"
+                    placeholder="Enter your display name"
+                    aria-label="Display name"
+                    maxlength="30"
+                    required
+                >
+
+                <button
+                    type="button"
+                    class="action-button"
+                    id="save-name"
+                >
+                    Save Name ♡
+                </button>
+
+            </form>
+
+        </section>
+
+        <!-- Chat and Breakout Layout -->
+
+        <div class="chat-layout">
+
+            <!-- Main Chat Room -->
+
+            <section class="baewatch-card">
+
+                <div class="chat-header">
+
+                    <h2 id="current-room-name">
+                        Main Lounge
+                    </h2>
+
+                    <span
+                        class="online-count"
+                        id="online-count"
+                    >
+                        0 guests online
+                    </span>
+
+                </div>
+
+                <p
+                    class="card-description"
+                    id="current-room-description"
+                >
+                    Meet, mingle, and enjoy the conversation.
+                </p>
+
+                <!-- Chat Messages -->
+
+                <div
+                    class="chat-messages"
+                    id="chat-messages"
+                    role="log"
+                    aria-live="polite"
+                    aria-label="Chat messages"
+                >
+
+                    <p class="system-message">
+                        Welcome to The Bae Watch!
+                        Make yourself comfortable.
+                    </p>
+
+                    <!-- Example Message -->
+
+                    <div class="message">
+
+                        <div class="message-header">
+
+                            <span class="username">
+                                Cattail Host
+                            </span>
+
+                            <span class="message-time">
+                                Welcome
+                            </span>
+
+                        </div>
+
+                        <p class="message-text">
+                            Feel free to introduce yourself,
+                            meet someone new, or join one
+                            of our breakout sessions!
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <!-- Send Message -->
+
+                <form class="chat-form" id="chat-form">
+
+                    <input
+                        type="text"
+                        id="message-input"
+                        placeholder="Type your message..."
+                        aria-label="Chat message"
+                        maxlength="500"
+                        autocomplete="off"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="action-button"
+                        id="send-message"
+                    >
+                        Send ♡
+                    </button>
+
+                </form>
+
+                <!-- Return to Main Lounge -->
+
+                <div class="room-navigation">
+
+                    <button
+                        type="button"
+                        class="action-button"
+                        id="return-lounge"
+                        data-room-id="main-lounge"
+                    >
+                        Return to Main Lounge
+                    </button>
+
+                </div>
+
+                <p class="community-guidelines">
+                    <strong>Good vibes only.</strong>
+                    Respect boundaries, protect your personal
+                    information, and treat everyone kindly.
+                </p>
+
+            </section>
+
+            <!-- Breakout Sessions -->
+
+            <aside>
+
+                <section class="baewatch-card">
+
+                    <h2>Breakout Sessions</h2>
+
+                    <p class="card-description">
+                        Find your people in smaller waters.
+                    </p>
+
+                    <div class="room-list" id="room-list">
+
+                        <!-- Room 1 -->
+
+                        <div
+                            class="breakout-room"
+                            data-room-id="shallows"
+                        >
+
+                            <span class="room-icon">
+                                🌊
+                            </span>
+
+                            <div class="room-info">
+
+                                <h3>The Shallows</h3>
+
+                                <p class="room-description">
+                                    Casual introductions
+                                    and icebreakers.
+                                </p>
+
+                                <p class="room-capacity">
+                                    0 / 6 guests
+                                </p>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="action-button join-button"
+                                data-room-id="shallows"
+                            >
+                                Join
+                            </button>
+
+                        </div>
+
+                        <!-- Room 2 -->
+
+                        <div
+                            class="breakout-room"
+                            data-room-id="deep-end"
+                        >
+
+                            <span class="room-icon">
+                                🐚
+                            </span>
+
+                            <div class="room-info">
+
+                                <h3>The Deep End</h3>
+
+                                <p class="room-description">
+                                    Meaningful conversations
+                                    and deeper connections.
+                                </p>
+
+                                <p class="room-capacity">
+                                    0 / 6 guests
+                                </p>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="action-button join-button"
+                                data-room-id="deep-end"
+                            >
+                                Join
+                            </button>
+
+                        </div>
+
+                        <!-- Room 3 -->
+
+                        <div
+                            class="breakout-room"
+                            data-room-id="cove"
+                        >
+
+                            <span class="room-icon">
+                                🌴
+                            </span>
+
+                            <div class="room-info">
+
+                                <h3>The Cove</h3>
+
+                                <p class="room-description">
+                                    Hobbies, interests,
+                                    and shared passions.
+                                </p>
+
+                                <p class="room-capacity">
+                                    0 / 6 guests
+                                </p>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="action-button join-button"
+                                data-room-id="cove"
+                            >
+                                Join
+                            </button>
+
+                        </div>
+
+                        <!-- Room 4 -->
+
+                        <div
+                            class="breakout-room"
+                            data-room-id="lagoon"
+                        >
+
+                            <span class="room-icon">
+                                ♡
+                            </span>
+
+                            <div class="room-info">
+
+                                <h3>The Lagoon</h3>
+
+                                <p class="room-description">
+                                    Flirting and getting
+                                    acquainted.
+                                </p>
+
+                                <p class="room-capacity">
+                                    0 / 6 guests
+                                </p>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="action-button join-button"
+                                data-room-id="lagoon"
+                            >
+                                Join
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <!-- Create a Breakout Room -->
+
+                <section class="baewatch-card">
+
+                    <h2>Create a Room</h2>
+
+                    <p class="card-description">
+                        Start your own conversation.
+                    </p>
+
+                    <form
+                        class="create-room-form"
+                        id="create-room-form"
+                    >
+
+                        <label for="room-name">
+                            Room Name
+                        </label>
+
+                        <input
+                            type="text"
+                            id="room-name"
+                            placeholder="Name your breakout room"
+                            maxlength="40"
+                            required
+                        >
+
+                        <label for="room-description">
+                            Conversation Topic
+                        </label>
+
+                        <textarea
+                            id="room-description"
+                            placeholder="What would you like to discuss?"
+                            maxlength="150"
+                            required
+                        ></textarea>
+
+                        <label for="room-size">
+                            Maximum Guests
+                        </label>
+
+                        <select id="room-size">
+
+                            <option value="2">
+                                2 guests
+                            </option>
+
+                            <option value="3">
+                                3 guests
+                            </option>
+
+                            <option value="4">
+                                4 guests
+                            </option>
+
+                            <option value="5">
+                                5 guests
+                            </option>
+
+                            <option value="6" selected>
+                                6 guests
+                            </option>
+
+                            <option value="8">
+                                8 guests
+                            </option>
+
+                            <option value="10">
+                                10 guests
+                            </option>
+
+                        </select>
+
+                        <button
+                            type="button"
+                            class="action-button"
+                            id="create-room"
+                        >
+                            Create Breakout Room ♡
+                        </button>
+
+                    </form>
+
+                </section>
+
+            </aside>
+
+        </div>
+
+        <!-- Navigation Buttons -->
+
+        <div class="return-container">
+
+            <a href="waters.html" class="return-button">
+                Enter the Waters
+            </a>
+
+            <a href="shell.html" class="return-button">
+                Visit the Shell ♫
+            </a>
+
+            <a href="index.html" class="return-button">
+                Return to Shore
+            </a>
+
+        </div>
+
+        <!-- Transparent Footer Image -->
+
+        <img
+            src="images/footer.png"
+            alt=""
+            class="bottom-image"
+        >
+
+    </main>
+
+</body>
+</html>
