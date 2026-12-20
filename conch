@@ -1,0 +1,583 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cattail | The Jukebox</title>
+
+    <style>
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #E96174;
+            color: #FFFFFF;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 15px;
+            min-height: 100vh;
+        }
+
+        /* Main Page Container */
+
+        .jukebox-container {
+            width: 100%;
+            max-width: 850px;
+            margin: 0 auto;
+            padding: 40px 25px;
+        }
+
+        /* Page Header */
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .logo {
+            width: 250px;
+            max-width: 90%;
+            height: auto;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 {
+            font-size: 36px;
+            color: #FFFFFF;
+            margin-bottom: 10px;
+        }
+
+        .page-header p {
+            font-size: 16px;
+        }
+
+        /* Jukebox Cards */
+
+        .jukebox-card {
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 25px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+        }
+
+        .jukebox-card h2 {
+            color: #FFB875;
+            font-size: 26px;
+            margin-bottom: 10px;
+        }
+
+        .card-description {
+            font-style: italic;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        /* Now Playing */
+
+        .now-playing {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 15px 0;
+        }
+
+        .record-icon {
+            font-size: 48px;
+        }
+
+        .now-playing h3 {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+
+        .artist-name {
+            color: #FFB875;
+            font-size: 14px;
+        }
+
+        /* Song Voting List */
+
+        .song-list {
+            list-style-type: none;
+        }
+
+        .song-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 18px 10px;
+            border-top: 1px solid #92243E;
+        }
+
+        .song-item:hover {
+            background-color: #A92D49;
+            border-radius: 4px;
+        }
+
+        .music-icon {
+            color: #FFB875;
+            font-size: 26px;
+        }
+
+        .song-info {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .song-title {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+
+        /* Heart Voting Buttons */
+
+        .vote-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+
+            background-color: #92243E;
+            color: #FFFFFF;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+
+            min-width: 75px;
+            padding: 8px 12px;
+            cursor: pointer;
+
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .vote-button:hover {
+            background-color: #FFB875;
+            color: #92243E;
+            transform: translateY(-3px);
+        }
+
+        .vote-button:active {
+            transform: translateY(2px);
+        }
+
+        .vote-button.voted {
+            background-color: #FFB875;
+            color: #92243E;
+        }
+
+        .heart-icon {
+            font-size: 28px;
+        }
+
+        .vote-count {
+            font-size: 12px;
+            margin-top: 3px;
+        }
+
+        /* Song Request Form */
+
+        .request-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .request-form label {
+            color: #FFB875;
+            font-weight: bold;
+        }
+
+        .request-form input {
+            width: 100%;
+            padding: 14px;
+            background-color: #FFFFFF;
+            color: #92243E;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 15px;
+        }
+
+        .request-form input:focus {
+            outline: 3px solid #FFB875;
+        }
+
+        .submit-button {
+            background-color: #92243E;
+            color: #FFFFFF;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            padding: 14px;
+            font-family: inherit;
+            font-size: 15px;
+            cursor: pointer;
+
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .submit-button:hover {
+            background-color: #FFB875;
+            color: #92243E;
+            transform: translateY(-3px);
+        }
+
+        /* Keyboard Navigation */
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid #FFB875;
+            outline-offset: 4px;
+        }
+
+        /* Setup Notice */
+
+        .setup-notice {
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 25px;
+        }
+
+        /* Return Button */
+
+        .return-container {
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .return-button {
+            display: inline-block;
+            background-color: #B83250;
+            color: #FFFFFF;
+
+            padding: 14px 32px;
+            border: 5px solid #92243E;
+            border-radius: 6px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+
+            text-decoration: none;
+
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .return-button:hover {
+            background-color: #A92D49;
+            transform: translateY(-3px);
+        }
+
+        /* Footer Image */
+
+        .bottom-image {
+            display: block;
+            width: 300px;
+            max-width: 90%;
+            height: auto;
+            margin: 30px auto 0;
+        }
+
+        /* Mobile Layout */
+
+        @media (max-width: 650px) {
+
+            .jukebox-container {
+                padding: 25px 15px;
+            }
+
+            .jukebox-card {
+                padding: 20px;
+            }
+
+            .page-header h1 {
+                font-size: 30px;
+            }
+
+            .song-title {
+                font-size: 16px;
+            }
+
+            .song-item {
+                gap: 10px;
+                padding: 15px 0;
+            }
+
+            .vote-button {
+                min-width: 65px;
+            }
+
+            .now-playing h3 {
+                font-size: 20px;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <main class="jukebox-container">
+
+        <!-- Page Header -->
+
+        <header class="page-header">
+
+            <img
+                src="images/logo3.png"
+                alt="Cattail Event Logo"
+                class="logo"
+            >
+
+            <h1>The Jukebox</h1>
+
+            <p>You choose the vibe.</p>
+
+        </header>
+
+        <!-- Temporary Setup Notice -->
+
+        <p class="setup-notice">
+            Voting and song requests are coming soon!
+        </p>
+
+        <!-- Now Playing -->
+
+        <section class="jukebox-card">
+
+            <h2>Now Playing</h2>
+
+            <div class="now-playing">
+
+                <span class="record-icon" aria-hidden="true">
+                    💿
+                </span>
+
+                <div>
+                    <h3 id="current-song">Good Days</h3>
+
+                    <p class="artist-name" id="current-artist">
+                        SZA
+                    </p>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- Song Voting -->
+
+        <section class="jukebox-card">
+
+            <h2>What's Playing Next?</h2>
+
+            <p class="card-description">
+                Give your favorite song a little love!
+            </p>
+
+            <ul class="song-list" id="song-list">
+
+                <!-- Song 1 -->
+
+                <li class="song-item" data-song-id="song1">
+
+                    <span class="music-icon" aria-hidden="true">♫</span>
+
+                    <div class="song-info">
+                        <h3 class="song-title">Water</h3>
+                        <p class="artist-name">Tyla</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="vote-button"
+                        data-song-id="song1"
+                        aria-label="Vote for Water"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon">♡</span>
+                        <span class="vote-count">0 votes</span>
+                    </button>
+
+                </li>
+
+                <!-- Song 2 -->
+
+                <li class="song-item" data-song-id="song2">
+
+                    <span class="music-icon" aria-hidden="true">♫</span>
+
+                    <div class="song-info">
+                        <h3 class="song-title">Snooze</h3>
+                        <p class="artist-name">SZA</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="vote-button"
+                        data-song-id="song2"
+                        aria-label="Vote for Snooze"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon">♡</span>
+                        <span class="vote-count">0 votes</span>
+                    </button>
+
+                </li>
+
+                <!-- Song 3 -->
+
+                <li class="song-item" data-song-id="song3">
+
+                    <span class="music-icon" aria-hidden="true">♫</span>
+
+                    <div class="song-info">
+                        <h3 class="song-title">Get Lucky</h3>
+                        <p class="artist-name">Daft Punk</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="vote-button"
+                        data-song-id="song3"
+                        aria-label="Vote for Get Lucky"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon">♡</span>
+                        <span class="vote-count">0 votes</span>
+                    </button>
+
+                </li>
+
+                <!-- Song 4 -->
+
+                <li class="song-item" data-song-id="song4">
+
+                    <span class="music-icon" aria-hidden="true">♫</span>
+
+                    <div class="song-info">
+                        <h3 class="song-title">Essence</h3>
+                        <p class="artist-name">Wizkid ft. Tems</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="vote-button"
+                        data-song-id="song4"
+                        aria-label="Vote for Essence"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon">♡</span>
+                        <span class="vote-count">0 votes</span>
+                    </button>
+
+                </li>
+
+                <!-- Song 5 -->
+
+                <li class="song-item" data-song-id="song5">
+
+                    <span class="music-icon" aria-hidden="true">♫</span>
+
+                    <div class="song-info">
+                        <h3 class="song-title">Pink + White</h3>
+                        <p class="artist-name">Frank Ocean</p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="vote-button"
+                        data-song-id="song5"
+                        aria-label="Vote for Pink and White"
+                        aria-pressed="false"
+                    >
+                        <span class="heart-icon">♡</span>
+                        <span class="vote-count">0 votes</span>
+                    </button>
+
+                </li>
+
+            </ul>
+
+        </section>
+
+        <!-- Song Requests -->
+
+        <section class="jukebox-card">
+
+            <h2>Request a Song</h2>
+
+            <p class="card-description">
+                Don't see your favorite song?
+                Add something to the vibe!
+            </p>
+
+            <form class="request-form" id="request-form">
+
+                <label for="song-title">Song Title</label>
+
+                <input
+                    type="text"
+                    id="song-title"
+                    name="song-title"
+                    placeholder="Enter song title"
+                    maxlength="150"
+                    required
+                >
+
+                <label for="artist-name">Artist Name</label>
+
+                <input
+                    type="text"
+                    id="artist-name"
+                    name="artist-name"
+                    placeholder="Enter artist name"
+                    maxlength="150"
+                    required
+                >
+
+                <button
+                    type="button"
+                    class="submit-button"
+                    id="submit-request"
+                >
+                    Submit Request ♡
+                </button>
+
+            </form>
+
+        </section>
+
+        <!-- Return to the Waters -->
+
+        <div class="return-container">
+
+            <a href="waters.html" class="return-button">
+                Return to the Waters
+            </a>
+
+        </div>
+
+        <!-- Transparent Footer Image -->
+
+        <img
+            src="images/footer.png"
+            alt=""
+            class="bottom-image"
+        >
+
+    </main>
+
+</body>
+</html>
