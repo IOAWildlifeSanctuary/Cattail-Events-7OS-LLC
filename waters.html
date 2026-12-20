@@ -5,27 +5,287 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Welcome to the Waters</title>
+    <title>Cattail | The Waters</title>
 
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
-            background-color: #F4A6C1;
-            color: #30104B;
+            background-color: #E96174;
+            color: #FFFFFF;
             font-family: Arial, Helvetica, sans-serif;
             font-size: 15px;
-            text-align: center;
-            padding: 50px;
+            min-height: 100vh;
         }
+
+        /* Main Page Container */
+
+        .waters-container {
+            width: 100%;
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 25px;
+        }
+
+        /* Header */
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .logo {
+            width: 250px;
+            max-width: 90%;
+            height: auto;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 {
+            font-size: 36px;
+            color: #FFFFFF;
+            margin-bottom: 10px;
+        }
+
+        .page-header p {
+            font-size: 16px;
+            color: #FFFFFF;
+        }
+
+        /* Four Conversation Lists */
+
+        .waters-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 25px;
+        }
+
+        /* Category Cards */
+
+        .category-card {
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            border-radius: 10px;
+            padding: 25px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+        }
+
+        .category-card h2 {
+            color: #FFB875;
+            font-size: 26px;
+            margin-bottom: 8px;
+        }
+
+        .category-description {
+            color: #FFFFFF;
+            font-size: 15px;
+            font-style: italic;
+            margin-bottom: 20px;
+        }
+
+        /* List Styling */
+
+        .category-card ul {
+            list-style-type: none;
+        }
+
+        .category-card li {
+            padding: 14px 10px;
+            border-top: 1px solid #92243E;
+            line-height: 1.5;
+            color: #FFFFFF;
+        }
+
+        .category-card li:hover {
+            background-color: #A92D49;
+            border-radius: 4px;
+        }
+
+        /* Return Button */
+
+        .return-container {
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .return-button {
+            display: inline-block;
+            background-color: #B83250;
+            color: #FFFFFF;
+
+            padding: 14px 32px;
+            border: 5px solid #92243E;
+            border-radius: 6px;
+
+            box-shadow: 0 6px 12px
+                rgba(80, 16, 32, 0.35);
+
+            text-decoration: none;
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        .return-button:hover {
+            background-color: #A92D49;
+            transform: translateY(-3px);
+        }
+
+        /* Footer Image */
+
+        .bottom-image {
+            display: block;
+            width: 300px;
+            max-width: 90%;
+            height: auto;
+            margin: 30px auto 0;
+        }
+
+        /* Mobile Layout */
+
+        @media (max-width: 650px) {
+            .waters-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .waters-container {
+                padding: 25px 15px;
+            }
+
+            .category-card {
+                padding: 20px;
+            }
+
+            .page-header h1 {
+                font-size: 30px;
+            }
+        }
+
     </style>
 </head>
 
 <body>
 
-    <h1>Welcome to the Waters</h1>
+    <main class="waters-container">
 
-    <p>Your event starts here.</p>
+        <!-- Page Header -->
 
-    <a href="index.html">Return to Splash Page</a>
+        <header class="page-header">
+
+            <img
+                src="images/logo3.png"
+                alt="Cattail Event Logo"
+                class="logo"
+            >
+
+            <h1>The Waters</h1>
+
+            <p>Connect. Discover. Learn. Explore.</p>
+
+        </header>
+
+        <!-- Conversation Categories -->
+
+        <div class="waters-grid">
+
+            <!-- Icebreakers -->
+
+            <section class="category-card">
+
+                <h2>Icebreakers</h2>
+
+                <p class="category-description">
+                    Intros
+                </p>
+
+                <ul>
+                    <li>Introduce yourself</li>
+                    <li>Fun facts</li>
+                    <li>Conversation starters</li>
+                </ul>
+
+            </section>
+
+            <!-- Dive Deeper -->
+
+            <section class="category-card">
+
+                <h2>Dive Deeper</h2>
+
+                <p class="category-description">
+                    Learn more, share more
+                </p>
+
+                <ul>
+                    <li>Personal experiences</li>
+                    <li>Goals and aspirations</li>
+                    <li>Meaningful conversations</li>
+                </ul>
+
+            </section>
+
+            <!-- School Me -->
+
+            <section class="category-card">
+
+                <h2>School Me</h2>
+
+                <p class="category-description">
+                    Teach me something!
+                </p>
+
+                <ul>
+                    <li>Share a skill</li>
+                    <li>Interesting facts</li>
+                    <li>Tips and knowledge</li>
+                </ul>
+
+            </section>
+
+            <!-- The Reef -->
+
+            <section class="category-card">
+
+                <h2>The Reef</h2>
+
+                <p class="category-description">
+                    Chat about random topics
+                </p>
+
+                <ul>
+                    <li>Random thoughts</li>
+                    <li>Hobbies and interests</li>
+                    <li>Anything goes</li>
+                </ul>
+
+            </section>
+
+        </div>
+
+        <!-- Return to Splash Page -->
+
+        <div class="return-container">
+
+            <a href="index.html" class="return-button">
+                Return to Shore
+            </a>
+
+        </div>
+
+        <!-- Transparent Footer Image -->
+
+        <img
+            src="images/footer.png"
+            alt=""
+            class="bottom-image"
+        >
+
+    </main>
 
 </body>
 </html>
