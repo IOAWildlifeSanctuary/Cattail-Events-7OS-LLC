@@ -13,6 +13,7 @@ import {
 }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
+
 import {
     getDatabase,
     ref,
@@ -22,9 +23,12 @@ import {
     query,
     orderByChild,
     limitToLast,
-    serverTimestamp
+    serverTimestamp,
+    onDisconnect,
+    remove
 }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
 
 
 // ==========================================
