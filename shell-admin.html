@@ -1,1 +1,907 @@
 
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cattail | The Shell Admin</title>
+
+    <meta name="robots" content="noindex, nofollow">
+
+    <style>
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #E96174;
+            color: #FFFFFF;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 15px;
+            min-height: 100vh;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .admin-container {
+            width: 100%;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 40px 25px;
+        }
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+
+        .logo {
+            width: 250px;
+            max-width: 90%;
+            height: auto;
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        .page-header p {
+            color: #FFFFFF;
+            font-size: 16px;
+        }
+
+        .admin-card {
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 6px 12px rgba(80,16,32,0.35);
+        }
+
+        .admin-card h2 {
+            color: #FFB875;
+            font-size: 26px;
+            margin-bottom: 15px;
+        }
+
+        .card-description {
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .login-card {
+            max-width: 500px;
+            margin: 0 auto 30px;
+        }
+
+        .login-heading {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .lock-icon {
+            font-size: 45px;
+            margin-bottom: 15px;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        label {
+            color: #FFB875;
+            font-weight: bold;
+        }
+
+        input,
+        select {
+            width: 100%;
+            padding: 14px;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            background-color: #FFFFFF;
+            color: #92243E;
+            font-family: inherit;
+            font-size: 15px;
+        }
+
+        input:focus,
+        select:focus {
+            outline: 3px solid #FFB875;
+        }
+
+        button,
+        .return-button {
+            background-color: #92243E;
+            color: #FFFFFF;
+            border: 2px solid #92243E;
+            border-radius: 6px;
+            padding: 12px 18px;
+            font-family: inherit;
+            font-size: 15px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.3s ease,
+                        transform 0.3s ease;
+        }
+
+        button:hover,
+        .return-button:hover {
+            background-color: #FFB875;
+            color: #92243E;
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+            transform: none;
+        }
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid #FFB875;
+            outline-offset: 4px;
+        }
+
+        .primary-button {
+            background-color: #FFB875;
+            color: #92243E;
+            font-weight: bold;
+        }
+
+        .primary-button:hover {
+            background-color: #FFFFFF;
+        }
+
+        .admin-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            border-radius: 10px;
+            padding: 20px 10px;
+            text-align: center;
+            box-shadow: 0 6px 12px rgba(80,16,32,0.35);
+        }
+
+        .stat-number {
+            color: #FFB875;
+            font-size: 36px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            font-size: 14px;
+        }
+
+        .now-playing {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .record-icon {
+            font-size: 48px;
+        }
+
+        .now-playing h3 {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+
+        .artist-name {
+            color: #FFB875;
+            font-size: 14px;
+        }
+
+        .song-list,
+        .request-list {
+            list-style: none;
+        }
+
+        .song-item,
+        .request-item {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            padding: 20px 0;
+            border-top: 1px solid #92243E;
+        }
+
+        .song-info {
+            flex: 1;
+            min-width: 150px;
+            overflow-wrap: anywhere;
+        }
+
+        .song-info h3 {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+
+        .vote-total {
+            margin-top: 8px;
+            color: #FFFFFF;
+            font-size: 13px;
+        }
+
+        .action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .action-buttons button {
+            font-size: 13px;
+        }
+
+        .playlist-toolbar {
+            margin-bottom: 20px;
+        }
+
+        .playlist-toolbar label {
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .add-song-section {
+            border-top: 2px solid #92243E;
+            padding-top: 25px;
+            margin-top: 25px;
+        }
+
+        .add-song-section h3 {
+            color: #FFB875;
+            margin-bottom: 20px;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+            padding: 20px 0;
+            border-top: 1px solid #92243E;
+        }
+
+        .control-description {
+            flex: 1;
+        }
+
+        .control-description h3 {
+            font-size: 16px;
+            margin-bottom: 6px;
+        }
+
+        .control-description p {
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 58px;
+            height: 32px;
+        }
+
+        .switch input {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 1;
+        }
+
+        .slider {
+            position: absolute;
+            inset: 0;
+            background-color: #92243E;
+            border-radius: 32px;
+            transition: 0.3s;
+        }
+
+        .slider::before {
+            position: absolute;
+            content: "";
+            width: 24px;
+            height: 24px;
+            left: 4px;
+            bottom: 4px;
+            background-color: #FFFFFF;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+
+        .switch input:checked + .slider {
+            background-color: #FFB875;
+        }
+
+        .switch input:checked + .slider::before {
+            transform: translateX(26px);
+            background-color: #92243E;
+        }
+
+        .switch input:focus-visible + .slider {
+            outline: 3px solid #FFFFFF;
+            outline-offset: 4px;
+        }
+
+        .status-message {
+            text-align: center;
+            line-height: 1.5;
+            font-size: 14px;
+            margin: 20px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .empty-message {
+            padding: 20px 0;
+            font-style: italic;
+        }
+
+        .reset-section {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 2px solid #92243E;
+        }
+
+        .reset-section p {
+            font-size: 13px;
+            line-height: 1.5;
+            margin-bottom: 15px;
+        }
+
+        .return-container {
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .return-button {
+            display: inline-block;
+            background-color: #B83250;
+            border: 5px solid #92243E;
+            padding: 14px 32px;
+            box-shadow: 0 6px 12px rgba(80,16,32,0.35);
+        }
+
+        .bottom-image {
+            display: block;
+            width: 300px;
+            max-width: 90%;
+            height: auto;
+            margin: 30px auto 0;
+        }
+
+        @media (max-width: 650px) {
+
+            .admin-container {
+                padding: 25px 15px;
+            }
+
+            .admin-card {
+                padding: 20px;
+            }
+
+            .page-header h1 {
+                font-size: 30px;
+            }
+
+            .stats-grid {
+                gap: 8px;
+            }
+
+            .stat-card {
+                padding: 15px 5px;
+                border-width: 3px;
+            }
+
+            .stat-number {
+                font-size: 26px;
+            }
+
+            .stat-label {
+                font-size: 12px;
+            }
+
+            .action-buttons {
+                width: 100%;
+            }
+
+            .action-buttons button {
+                flex: 1;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<main class="admin-container">
+
+    <!-- Page Header -->
+
+    <header class="page-header">
+
+        <img
+            src="images/logo3.png"
+            alt="Cattail Event Logo"
+            class="logo"
+        >
+
+        <h1>The Shell Admin</h1>
+
+        <p>Your music. Your event. Your vibe.</p>
+
+    </header>
+
+
+    <!-- Administrator Login -->
+
+    <section
+        class="admin-card login-card"
+        id="login-section"
+    >
+
+        <div class="login-heading">
+
+            <div class="lock-icon">🔒</div>
+
+            <h2>Administrator Login</h2>
+
+            <p>Authorized personnel only.</p>
+
+        </div>
+
+        <form id="login-form">
+
+            <label for="admin-email">
+                Email Address
+            </label>
+
+            <input
+                type="email"
+                id="admin-email"
+                placeholder="Enter your email"
+                autocomplete="username"
+                required
+            >
+
+            <label for="admin-password">
+                Password
+            </label>
+
+            <input
+                type="password"
+                id="admin-password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+            >
+
+            <button
+                type="submit"
+                id="login-button"
+                class="primary-button"
+                disabled
+            >
+                Sign In ♡
+            </button>
+
+        </form>
+
+        <p
+            class="status-message"
+            id="login-status"
+            role="status"
+        >
+            Connecting to Firebase...
+        </p>
+
+    </section>
+
+
+    <!-- Private Dashboard -->
+
+    <section id="admin-dashboard" hidden>
+
+        <!-- Administrator Toolbar -->
+
+        <div class="admin-toolbar">
+
+            <p id="admin-welcome">
+                Welcome, Administrator ♡
+            </p>
+
+            <button
+                type="button"
+                id="logout-button"
+            >
+                Sign Out
+            </button>
+
+        </div>
+
+        <p
+            id="admin-status"
+            class="status-message"
+            role="status"
+        ></p>
+
+
+        <!-- Live Statistics -->
+
+        <div class="stats-grid">
+
+            <div class="stat-card">
+
+                <div
+                    class="stat-number"
+                    id="total-songs"
+                >0</div>
+
+                <div class="stat-label">
+                    Songs
+                </div>
+
+            </div>
+
+            <div class="stat-card">
+
+                <div
+                    class="stat-number"
+                    id="total-votes"
+                >0</div>
+
+                <div class="stat-label">
+                    Total Votes
+                </div>
+
+            </div>
+
+            <div class="stat-card">
+
+                <div
+                    class="stat-number"
+                    id="total-requests"
+                >0</div>
+
+                <div class="stat-label">
+                    Requests
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Now Playing -->
+
+        <section class="admin-card">
+
+            <h2>Now Playing</h2>
+
+            <div class="now-playing">
+
+                <span class="record-icon">💿</span>
+
+                <div>
+
+                    <h3 id="current-song">
+                        Nothing playing yet
+                    </h3>
+
+                    <p
+                        class="artist-name"
+                        id="current-artist"
+                    ></p>
+
+                </div>
+
+            </div>
+
+            <form id="now-playing-form">
+
+                <label for="playing-title">
+                    Song Title
+                </label>
+
+                <input
+                    type="text"
+                    id="playing-title"
+                    placeholder="Enter current song"
+                    maxlength="150"
+                    required
+                >
+
+                <label for="playing-artist">
+                    Artist Name
+                </label>
+
+                <input
+                    type="text"
+                    id="playing-artist"
+                    placeholder="Enter artist name"
+                    maxlength="150"
+                    required
+                >
+
+                <button
+                    type="submit"
+                    class="primary-button"
+                    id="update-playing"
+                >
+                    Update Now Playing ♫
+                </button>
+
+            </form>
+
+        </section>
+
+
+        <!-- Manage Playlist -->
+
+        <section class="admin-card">
+
+            <h2>Manage Playlist</h2>
+
+            <p class="card-description">
+                Manage the songs available for guest voting.
+            </p>
+
+            <div class="playlist-toolbar">
+
+                <label for="sort-songs">
+                    Sort Playlist
+                </label>
+
+                <select id="sort-songs">
+
+                    <option value="votes">
+                        Most Votes
+                    </option>
+
+                    <option value="alphabetical">
+                        Alphabetical
+                    </option>
+
+                    <option value="default">
+                        Default Order
+                    </option>
+
+                </select>
+
+            </div>
+
+            <ul
+                class="song-list"
+                id="admin-song-list"
+            ></ul>
+
+
+            <!-- Add Song -->
+
+            <div class="add-song-section">
+
+                <h3>Add a New Song</h3>
+
+                <form id="add-song-form">
+
+                    <label for="new-song-title">
+                        Song Title
+                    </label>
+
+                    <input
+                        type="text"
+                        id="new-song-title"
+                        placeholder="Enter song title"
+                        maxlength="150"
+                        required
+                    >
+
+                    <label for="new-song-artist">
+                        Artist Name
+                    </label>
+
+                    <input
+                        type="text"
+                        id="new-song-artist"
+                        placeholder="Enter artist name"
+                        maxlength="150"
+                        required
+                    >
+
+                    <button
+                        type="submit"
+                        id="add-song-button"
+                        class="primary-button"
+                    >
+                        + Add Song
+                    </button>
+
+                </form>
+
+            </div>
+
+        </section>
+
+
+        <!-- Guest Song Requests -->
+
+        <section class="admin-card">
+
+            <h2>Guest Song Requests</h2>
+
+            <p class="card-description">
+                Review song requests submitted by your guests.
+                Approved songs will be added to the voting playlist.
+            </p>
+
+            <ul
+                class="request-list"
+                id="admin-request-list"
+            ></ul>
+
+        </section>
+
+
+        <!-- Event Controls -->
+
+        <section class="admin-card">
+
+            <h2>Event Controls</h2>
+
+            <p class="card-description">
+                Manage guest participation during your event.
+            </p>
+
+            <div class="control-row">
+
+                <div class="control-description">
+
+                    <h3>Guest Voting</h3>
+
+                    <p>
+                        Allow guests to vote for songs.
+                    </p>
+
+                </div>
+
+                <label class="switch">
+
+                    <input
+                        type="checkbox"
+                        id="voting-enabled"
+                        aria-label="Enable guest voting"
+                        checked
+                    >
+
+                    <span class="slider"></span>
+
+                </label>
+
+            </div>
+
+            <div class="control-row">
+
+                <div class="control-description">
+
+                    <h3>Song Requests</h3>
+
+                    <p>
+                        Allow guests to submit new song requests.
+                    </p>
+
+                </div>
+
+                <label class="switch">
+
+                    <input
+                        type="checkbox"
+                        id="requests-enabled"
+                        aria-label="Enable song requests"
+                        checked
+                    >
+
+                    <span class="slider"></span>
+
+                </label>
+
+            </div>
+
+
+            <!-- Reset Votes -->
+
+            <div class="reset-section">
+
+                <h3>Reset Event Votes</h3>
+
+                <p>
+                    Clear all existing votes while keeping
+                    your playlist intact. This action cannot
+                    be undone.
+                </p>
+
+                <button
+                    type="button"
+                    id="reset-votes"
+                >
+                    Reset All Votes
+                </button>
+
+            </div>
+
+        </section>
+
+    </section>
+
+
+    <!-- Return Navigation -->
+
+    <div class="return-container">
+
+        <a
+            href="shell.html"
+            class="return-button"
+        >
+            Return to The Shell
+        </a>
+
+    </div>
+
+
+    <!-- Footer Image -->
+
+    <img
+        src="images/footer.png"
+        alt=""
+        class="bottom-image"
+    >
+
+</main>
+
+
+<!-- Firebase Administrator Integration -->
+
+<script type="module" src="shell-admin.js"></script>
+
+</body>
+
+</html>
+
