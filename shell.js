@@ -1,15 +1,16 @@
 
 // ==========================================
 // CATTAIL EVENTS | THE SHELL
-// Firebase Integration
 // ==========================================
-
-// Firebase Imports
 
 import { initializeApp }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 
-import { getAuth, signInAnonymously, onAuthStateChanged }
+import {
+    getAuth,
+    signInAnonymously,
+    onAuthStateChanged
+}
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 import {
@@ -49,8 +50,24 @@ const auth = getAuth(app);
 const database = getDatabase(app);
 
 let currentUser = null;
+
 let songs = {};
 let votes = {};
+
+let votingEnabled = true;
+let requestsEnabled = true;
+
+let settingsLoaded = false;
+let songsLoaded = false;
+let votesLoaded = false;
+
+let authenticationStarted = false;
+let listenersStarted = false;
+
+let connected = false;
+let requestPending = false;
+
+const pendingVotes = new Set();
 
 
 // ==========================================
@@ -58,62 +75,314 @@ let votes = {};
 // ==========================================
 
 const songList = document.getElementById("song-list");
-const currentSong = document.getElementById("current-song");
-const currentArtist = document.getElementById("current-artist");
 
-const requestForm = document.getElementById("request-form");
-const submitRequest = document.getElementById("submit-request");
+const currentSong =
+    document.getElementById("current-song");
 
-const songTitleInput = document.getElementById("song-title");
-const artistNameInput = document.getElementById("artist-name");
+const currentArtist =
+    document.getElementById("current-artist");
 
-const setupNotice = document.querySelector(".setup-notice");
+const requestForm =
+    document.getElementById("request-form");
+
+const submitButton =
+    document.getElementById("submit-request");
+
+const titleInput =
+    document.getElementById("song-title");
+
+const artistInput =
+    document.getElementById("artist-name");
+
+const setupNotice =
+    document.querySelector(".setup-notice");
+
+const votingDescription =
+    songList.closest(".shell-card")
+        .querySelector(".card-description");
+
+const requestDescription =
+    requestForm.closest(".shell-card")
+        .querySelector(".card-description");
+
+
+// ==========================================
+// Additional Guest Interface Styling
+// ==========================================
+
+const style = document.createElement("style");
+
+style.textContent = `
+
+    .vote-button:disabled,
+    .submit-button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .vote-button:disabled:hover,
+    .submit-button:disabled:hover {
+        background-color: #92243E;
+        color: #FFFFFF;
+        transform: none;
+    }
+
+    .vote-button.voted:disabled {
+        background-color: #FFB875;
+        color: #92243E;
+    }
+
+    .request-form input:disabled {
+        background-color: #E8C9D0;
+        color: #92243E;
+        cursor: not-allowed;
+        opacity: 0.8;
+    }
+
+    .request-feedback,
+    .vote-feedback {
+        padding: 14px;
+        margin-top: 15px;
+        border: 2px solid #92243E;
+        border-radius: 6px;
+        background-color: #92243E;
+        color: #FFFFFF;
+        font-size: 14px;
+        line-height: 1.5;
+        text-align: center;
+    }
+
+    .request-feedback.success {
+        background-color: #FFB875;
+        color: #92243E;
+        font-weight: bold;
+    }
+
+    .request-feedback[hidden],
+    .vote-feedback[hidden] {
+        display: none;
+    }
+
+    .empty-playlist {
+        padding: 20px 0;
+        text-align: center;
+        font-style: italic;
+    }
+
+`;
+
+document.head.appendChild(style);
+
+
+// ==========================================
+// Inline Feedback Messages
+// ==========================================
+
+const requestFeedback = document.createElement("p");
+
+requestFeedback.className = "request-feedback";
+requestFeedback.setAttribute("role", "status");
+requestFeedback.hidden = true;
+
+requestForm.appendChild(requestFeedback);
+
+
+const voteFeedback = document.createElement("p");
+
+voteFeedback.className = "vote-feedback";
+voteFeedback.setAttribute("role", "status");
+voteFeedback.hidden = true;
+
+songList.insertAdjacentElement(
+    "afterend",
+    voteFeedback
+);
+
+
+function showRequestMessage(message, success = false) {
+
+    requestFeedback.textContent = message;
+
+    requestFeedback.classList.toggle(
+        "success",
+        success
+    );
+
+    requestFeedback.hidden = false;
+
+}
+
+
+function showVoteMessage(message) {
+
+    voteFeedback.textContent = message;
+    voteFeedback.hidden = false;
+
+}
 
 
 // ==========================================
 // Connection Status
 // ==========================================
 
-function showStatus(message) {
-    if (setupNotice) {
-        setupNotice.textContent = message;
+function updateConnectionStatus() {
+
+    if (!currentUser) {
+
+        setupNotice.textContent =
+            "Connecting to The Shell...";
+
+    } else if (!connected) {
+
+        setupNotice.textContent =
+            "Reconnecting to The Shell...";
+
+    } else if (!settingsLoaded ||
+               !songsLoaded ||
+               !votesLoaded) {
+
+        setupNotice.textContent =
+            "Loading The Shell...";
+
+    } else {
+
+        setupNotice.textContent =
+            "You're connected! Enjoy the good vibes. ♡";
+
     }
+
 }
 
-showStatus("Connecting to The Shell...");
 
-submitRequest.disabled = true;
+function canVote() {
+
+    return Boolean(
+        currentUser &&
+        connected &&
+        settingsLoaded &&
+        songsLoaded &&
+        votesLoaded &&
+        votingEnabled
+    );
+
+}
+
+
+function canRequest() {
+
+    return Boolean(
+        currentUser &&
+        connected &&
+        settingsLoaded &&
+        requestsEnabled &&
+        !requestPending
+    );
+
+}
+
+
+// ==========================================
+// Update Guest Controls
+// ==========================================
+
+function updateGuestControls() {
+
+    if (settingsLoaded && !votingEnabled) {
+
+        votingDescription.textContent =
+            "Voting is currently closed. Stay tuned for more good vibes! ♡";
+
+    } else {
+
+        votingDescription.textContent =
+            "Give your favorite song a little love!";
+
+    }
+
+
+    if (settingsLoaded && !requestsEnabled) {
+
+        requestDescription.textContent =
+            "Song requests are temporarily closed. Check back soon!";
+
+        submitButton.textContent =
+            "🔒 Requests Closed";
+
+    } else if (requestPending) {
+
+        requestDescription.textContent =
+            "Don't see your favorite song? Add something to the vibe!";
+
+        submitButton.textContent =
+            "Submitting Request...";
+
+    } else {
+
+        requestDescription.textContent =
+            "Don't see your favorite song? Add something to the vibe!";
+
+        submitButton.textContent =
+            "Submit Request ♡";
+
+    }
+
+
+    titleInput.disabled = !canRequest();
+
+    artistInput.disabled = !canRequest();
+
+    submitButton.disabled = !canRequest();
+
+    updateConnectionStatus();
+
+    renderSongs();
+
+}
+
+
+// ==========================================
+// Initial Page State
+// ==========================================
+
 songList.replaceChildren();
 
+updateGuestControls();
+
 
 // ==========================================
-// Anonymous Authentication
+// Anonymous Guest Authentication
 // ==========================================
 
-let authenticationStarted = false;
-let listenersStarted = false;
-
-onAuthStateChanged(auth, async (user) => {
+onAuthStateChanged(auth, async user => {
 
     if (user) {
 
         currentUser = user;
 
-        showStatus("You're connected! Give your favorite song some love. ♡");
-
-        submitRequest.disabled = false;
-
         if (!listenersStarted) {
 
             listenersStarted = true;
 
+            loadConnection();
+            loadSettings();
             loadSongs();
             loadVotes();
             loadNowPlaying();
 
         }
 
-    } else if (!authenticationStarted) {
+        updateGuestControls();
+
+    } else {
+
+        currentUser = null;
+
+        updateGuestControls();
+
+        if (authenticationStarted) {
+            return;
+        }
 
         authenticationStarted = true;
 
@@ -123,9 +392,12 @@ onAuthStateChanged(auth, async (user) => {
 
         } catch (error) {
 
-            console.error("Authentication error:", error);
+            console.error(error);
 
-            showStatus("Unable to connect. Please refresh the page.");
+            authenticationStarted = false;
+
+            setupNotice.textContent =
+                "Unable to connect to The Shell. Please refresh the page.";
 
         }
 
@@ -135,26 +407,109 @@ onAuthStateChanged(auth, async (user) => {
 
 
 // ==========================================
-// Load Songs From Firebase
+// Monitor Firebase Connection
+// ==========================================
+
+function loadConnection() {
+
+    onValue(
+
+        ref(database, ".info/connected"),
+
+        snapshot => {
+
+            connected = snapshot.val() === true;
+
+            updateGuestControls();
+
+        }
+
+    );
+
+}
+
+
+// ==========================================
+// Load Live Administrator Settings
+// ==========================================
+
+function loadSettings() {
+
+    onValue(
+
+        ref(database, "shell/settings"),
+
+        snapshot => {
+
+            const settings = snapshot.val() || {};
+
+            votingEnabled =
+                settings.votingEnabled !== false;
+
+            requestsEnabled =
+                settings.requestsEnabled !== false;
+
+            settingsLoaded = true;
+
+            voteFeedback.hidden = true;
+
+            updateGuestControls();
+
+        },
+
+        error => {
+
+            console.error(error);
+
+            settingsLoaded = false;
+
+            updateGuestControls();
+
+            setupNotice.textContent =
+                "Unable to load event settings. Please refresh.";
+
+        }
+
+    );
+
+}
+
+
+// ==========================================
+// Load Live Playlist
 // ==========================================
 
 function loadSongs() {
 
-    const songsRef = ref(database, "shell/songs");
+    onValue(
 
-    onValue(songsRef, (snapshot) => {
+        ref(database, "shell/songs"),
 
-        songs = snapshot.val() || {};
+        snapshot => {
 
-        renderSongs();
+            songs = snapshot.val() || {};
 
-    }, (error) => {
+            songsLoaded = true;
 
-        console.error("Song loading error:", error);
+            updateGuestControls();
 
-        showStatus("Unable to load songs.");
+        },
 
-    });
+        error => {
+
+            console.error(error);
+
+            songsLoaded = false;
+
+            updateGuestControls();
+
+            showVoteMessage(
+                "Unable to load the playlist."
+            );
+
+        }
+
+    );
 
 }
 
@@ -165,167 +520,286 @@ function loadSongs() {
 
 function loadVotes() {
 
-    const votesRef = ref(database, "shell/votes");
+    onValue(
 
-    onValue(votesRef, (snapshot) => {
+        ref(database, "shell/votes"),
 
-        votes = snapshot.val() || {};
+        snapshot => {
 
-        renderSongs();
+            votes = snapshot.val() || {};
 
-    }, (error) => {
+            votesLoaded = true;
 
-        console.error("Vote loading error:", error);
+            updateGuestControls();
 
-        showStatus("Unable to load votes.");
+        },
 
-    });
+        error => {
+
+            console.error(error);
+
+            votesLoaded = false;
+
+            updateGuestControls();
+
+            showVoteMessage(
+                "Unable to load guest votes."
+            );
+
+        }
+
+    );
 
 }
 
 
 // ==========================================
-// Display Songs
+// Load Now Playing
+// ==========================================
+
+function loadNowPlaying() {
+
+    onValue(
+
+        ref(database, "shell/nowPlaying"),
+
+        snapshot => {
+
+            const playing = snapshot.val() || {};
+
+            currentSong.textContent =
+                playing.title || "Nothing playing yet";
+
+            currentArtist.textContent =
+                playing.artist || "";
+
+        },
+
+        error => {
+
+            console.error(error);
+
+            currentSong.textContent =
+                "Now Playing unavailable";
+
+            currentArtist.textContent = "";
+
+        }
+
+    );
+
+}
+
+
+// ==========================================
+// Count Song Votes
+// ==========================================
+
+function countVotes(songId) {
+
+    return Object.values(votes[songId] || {})
+        .filter(value => value === true)
+        .length;
+
+}
+
+
+// ==========================================
+// Live Playlist Ranking
 // ==========================================
 
 function renderSongs() {
 
     songList.replaceChildren();
 
-    const songEntries = Object.entries(songs);
+    if (!songsLoaded) {
 
-    if (songEntries.length === 0) {
+        const loading = document.createElement("li");
 
-        const emptyMessage = document.createElement("li");
+        loading.className = "empty-playlist";
 
-        emptyMessage.textContent = "More songs are coming soon!";
+        loading.textContent =
+            "Loading the playlist...";
 
-        songList.appendChild(emptyMessage);
+        songList.appendChild(loading);
 
         return;
 
     }
 
-    songEntries.forEach(([songId, song]) => {
+
+    const entries = Object.entries(songs);
+
+    // Highest vote count appears first.
+    // Tied songs are sorted alphabetically.
+
+    entries.sort((a, b) => {
+
+        const difference =
+            countVotes(b[0]) - countVotes(a[0]);
+
+        if (difference !== 0) {
+            return difference;
+        }
+
+        return String(a[1].title || "")
+            .localeCompare(String(b[1].title || ""));
+
+    });
+
+
+    if (!entries.length) {
+
+        const empty = document.createElement("li");
+
+        empty.className = "empty-playlist";
+
+        empty.textContent =
+            "The playlist is waiting for some good vibes! ♫";
+
+        songList.appendChild(empty);
+
+        return;
+
+    }
+
+
+    entries.forEach(([songId, song]) => {
 
         const songVotes = votes[songId] || {};
 
-        const voteCount = Object.values(songVotes)
-            .filter(value => value === true).length;
+        const voteCount = countVotes(songId);
 
-        const hasVoted = currentUser
-            ? songVotes[currentUser.uid] === true
-            : false;
+        const hasVoted = Boolean(
 
+            currentUser &&
+            songVotes[currentUser.uid] === true
 
-        // Song Item
-
-        const listItem = document.createElement("li");
-
-        listItem.className = "song-item";
-        listItem.dataset.songId = songId;
+        );
 
 
-        // Music Icon
+        // Song container
+
+        const item = document.createElement("li");
+
+        item.className = "song-item";
+
+        item.dataset.songId = songId;
+
+
+        // Music icon
 
         const musicIcon = document.createElement("span");
 
         musicIcon.className = "music-icon";
+
         musicIcon.textContent = "♫";
+
         musicIcon.setAttribute("aria-hidden", "true");
 
 
-        // Song Information
+        // Song information
 
-        const songInfo = document.createElement("div");
+        const info = document.createElement("div");
 
-        songInfo.className = "song-info";
+        info.className = "song-info";
 
 
         const title = document.createElement("h3");
 
         title.className = "song-title";
-        title.textContent = song.title;
+
+        title.textContent = song.title || "Untitled";
 
 
         const artist = document.createElement("p");
 
         artist.className = "artist-name";
-        artist.textContent = song.artist;
+
+        artist.textContent = song.artist || "";
 
 
-        songInfo.append(title, artist);
+        info.append(title, artist);
 
 
-        // Vote Button
+        // Vote button
 
-        const voteButton = document.createElement("button");
+        const button = document.createElement("button");
 
-        voteButton.type = "button";
-        voteButton.className = "vote-button";
-        voteButton.dataset.songId = songId;
+        button.type = "button";
 
-        voteButton.setAttribute(
-            "aria-label",
-            `Vote for ${song.title}`
-        );
+        button.className = "vote-button";
 
-        voteButton.setAttribute(
+        button.dataset.songId = songId;
+
+        button.disabled =
+            !canVote() || pendingVotes.has(songId);
+
+        button.setAttribute(
             "aria-pressed",
             String(hasVoted)
+        );
+
+        button.setAttribute(
+            "aria-label",
+            settingsLoaded && !votingEnabled
+                ? `Voting closed for ${song.title}`
+                : hasVoted
+                    ? `Remove vote for ${song.title}`
+                    : `Vote for ${song.title}`
         );
 
 
         if (hasVoted) {
 
-            voteButton.classList.add("voted");
+            button.classList.add("voted");
 
         }
 
 
-        // Heart Icon
+        // Heart icon
 
-        const heartIcon = document.createElement("span");
+        const heart = document.createElement("span");
 
-        heartIcon.className = "heart-icon";
-        heartIcon.textContent = hasVoted ? "♥" : "♡";
+        heart.className = "heart-icon";
+
+        heart.setAttribute("aria-hidden", "true");
+
+        if (settingsLoaded && !votingEnabled) {
+
+            heart.textContent = "🔒";
+
+        } else {
+
+            heart.textContent =
+                hasVoted ? "♥" : "♡";
+
+        }
 
 
-        // Vote Count
+        // Vote counter
 
-        const count = document.createElement("span");
+        const counter = document.createElement("span");
 
-        count.className = "vote-count";
+        counter.className = "vote-count";
 
-        count.textContent =
+        counter.textContent =
             `${voteCount} ${voteCount === 1 ? "vote" : "votes"}`;
 
 
-        voteButton.append(heartIcon, count);
+        button.append(heart, counter);
 
 
-        // Voting Event
+        button.addEventListener("click", () => {
 
-        voteButton.addEventListener("click", async () => {
-
-            voteButton.disabled = true;
-
-            try {
-
-                await toggleVote(songId);
-
-            } finally {
-
-                voteButton.disabled = false;
-
-            }
+            toggleVote(songId);
 
         });
 
 
-        listItem.append(musicIcon, songInfo, voteButton);
+        item.append(musicIcon, info, button);
 
-        songList.appendChild(listItem);
+        songList.appendChild(item);
 
     });
 
@@ -333,37 +807,67 @@ function renderSongs() {
 
 
 // ==========================================
-// Add or Remove a Vote
+// Submit or Remove a Vote
 // ==========================================
 
 async function toggleVote(songId) {
 
-    if (!currentUser) {
-
-        alert("Please wait while we connect you to The Shell.");
+    if (!canVote() ||
+        pendingVotes.has(songId) ||
+        !songs[songId]) {
 
         return;
 
     }
 
-    const voteRef = ref(
-        database,
-        `shell/votes/${songId}/${currentUser.uid}`
-    );
+    pendingVotes.add(songId);
+
+    voteFeedback.hidden = true;
+
+    renderSongs();
 
     try {
 
-        await runTransaction(voteRef, (currentVote) => {
+        const voteRef = ref(
 
-            return currentVote === true ? null : true;
+            database,
 
-        });
+            `shell/votes/${songId}/${currentUser.uid}`
+
+        );
+
+
+        await runTransaction(
+
+            voteRef,
+
+            currentVote => {
+
+                return currentVote === true
+                    ? null
+                    : true;
+
+            }
+
+        );
 
     } catch (error) {
 
-        console.error("Voting error:", error);
+        console.error(error);
 
-        alert("Your vote could not be saved. Please try again.");
+        showVoteMessage(
+
+            !votingEnabled
+                ? "Voting is currently closed. ♡"
+                : "Unable to update your vote. Please try again."
+
+        );
+
+    } finally {
+
+        pendingVotes.delete(songId);
+
+        renderSongs();
 
     }
 
@@ -371,125 +875,110 @@ async function toggleVote(songId) {
 
 
 // ==========================================
-// Live Now Playing
-// ==========================================
-
-function loadNowPlaying() {
-
-    const nowPlayingRef = ref(
-        database,
-        "shell/nowPlaying"
-    );
-
-    onValue(nowPlayingRef, (snapshot) => {
-
-        const playing = snapshot.val();
-
-        if (playing) {
-
-            currentSong.textContent = playing.title || "Unknown song";
-
-            currentArtist.textContent = playing.artist || "";
-
-        } else {
-
-            currentSong.textContent = "Nothing playing yet";
-
-            currentArtist.textContent = "";
-
-        }
-
-    }, (error) => {
-
-        console.error("Now Playing error:", error);
-
-        currentSong.textContent = "Unable to load current song";
-
-        currentArtist.textContent = "";
-
-    });
-
-}
-
-
-// ==========================================
-// Submit Song Requests
+// Submit Song Request
 // ==========================================
 
 async function sendSongRequest(event) {
 
     event.preventDefault();
 
-    if (!currentUser) {
-
-        alert("Please wait while we connect you.");
-
+    if (!canRequest()) {
         return;
-
     }
 
-    if (submitRequest.disabled) {
 
-        return;
+    const title = titleInput.value.trim();
 
-    }
+    const artist = artistInput.value.trim();
 
-    const title = songTitleInput.value.trim();
-    const artist = artistNameInput.value.trim();
 
     if (!title || !artist) {
 
-        alert("Please enter both the song title and artist.");
+        showRequestMessage(
+            "Please enter both the song title and artist name."
+        );
 
         return;
 
     }
 
-    if (title.length > 150 || artist.length > 150) {
 
-        alert("Please keep each field under 150 characters.");
+    if (title.length > 150 ||
+        artist.length > 150) {
+
+        showRequestMessage(
+            "Song titles and artist names must be 150 characters or fewer."
+        );
 
         return;
 
     }
 
-    submitRequest.disabled = true;
 
-    submitRequest.textContent = "Sending...";
+    requestPending = true;
+
+    requestFeedback.hidden = true;
+
+    updateGuestControls();
+
 
     try {
 
         const requestRef = push(
+
             ref(database, "shell/requests")
+
         );
 
-        await set(requestRef, {
 
-            title: title,
+        await set(
 
-            artist: artist,
+            requestRef,
 
-            userId: currentUser.uid,
+            {
 
-            timestamp: serverTimestamp()
+                title: title,
 
-        });
+                artist: artist,
+
+                userId: currentUser.uid,
+
+                timestamp: serverTimestamp()
+
+            }
+
+        );
+
 
         requestForm.reset();
 
-        alert("Your song request has been received! ♡");
+
+        showRequestMessage(
+
+            `Your request for "${title}" has been sent! Thanks for adding to the vibe. ♡`,
+
+            true
+
+        );
 
     } catch (error) {
 
-        console.error("Song request error:", error);
+        console.error(error);
 
-        alert("Unable to submit your request. Please try again.");
+
+        showRequestMessage(
+
+            !requestsEnabled
+                ? "Song requests are currently closed."
+                : "Unable to submit your request. Please try again."
+
+        );
 
     } finally {
 
-        submitRequest.disabled = false;
+        requestPending = false;
 
-        submitRequest.textContent = "Submit Request ♡";
+        updateGuestControls();
 
     }
 
@@ -497,10 +986,10 @@ async function sendSongRequest(event) {
 
 
 // ==========================================
-// Song Request Events
+// Request Form Event Listeners
 // ==========================================
 
-submitRequest.addEventListener(
+submitButton.addEventListener(
     "click",
     sendSongRequest
 );
@@ -510,3 +999,21 @@ requestForm.addEventListener(
     sendSongRequest
 );
 
+
+titleInput.addEventListener("input", () => {
+
+    requestFeedback.hidden = true;
+
+});
+
+
+artistInput.addEventListener("input", () => {
+
+    requestFeedback.hidden = true;
+
+});
+
+
+// ==========================================
+// END | THE SHELL
+// ==========================================
