@@ -76,6 +76,17 @@ let messagesUnsubscribe = null;
 const listeners = [];
 
 
+// Live guest presence
+
+let presenceRef = null;
+let presenceDisconnect = null;
+let presenceQueue = Promise.resolve();
+
+let presenceUnsubscribe = null;
+let onlineGuests = {};
+let presenceLoaded = false;
+
+
 // ==========================================
 // HTML Elements
 // ==========================================
@@ -414,6 +425,7 @@ function updateControls() {
         messageInput.placeholder =
             "Type a message...";
 
+            syncPresence();
     }
 
 }
@@ -493,6 +505,7 @@ onAuthStateChanged(auth, async user => {
 // Clean Up Firebase Listeners
 // ==========================================
 
+
 function stopListeners() {
 
     listeners.splice(0).forEach(unsubscribe => {
@@ -503,20 +516,18 @@ function stopListeners() {
 
     stopMessages();
 
-}
+    stopPresenceListener();
 
+    if (connected && presenceRef) {
 
-function stopMessages() {
-
-    if (messagesUnsubscribe) {
-
-        messagesUnsubscribe();
-
-        messagesUnsubscribe = null;
+        presenceQueue = presenceQueue
+            .then(() => clearPresence())
+            .catch(console.error);
 
     }
 
 }
+
 
 
 // ==========================================
@@ -1246,6 +1257,327 @@ messageInput.addEventListener("keydown", event => {
 
 });
 
+
+// ==========================================
+// LIVE GUEST PRESENCE
+// ==========================================
+
+function canTrackPresence() {
+
+    return Boolean(
+        currentUser &&
+        connected &&
+        profileLoaded &&
+        banLoaded &&
+        !banned &&
+        displayName
+    );
+
+}
+
+
+// ==========================================
+// Update Online Guest Counter
+// ==========================================
+
+function renderOnlineCount() {
+
+    if (banned) {
+
+        onlineCount.textContent =
+            "Access restricted";
+
+        return;
+
+    }
+
+    if (!connected || !presenceLoaded) {
+
+        onlineCount.textContent =
+            "Connecting...";
+
+        return;
+
+    }
+
+    const guestCount = Object.values(onlineGuests)
+        .filter(connections =>
+            connections &&
+            Object.keys(connections).length > 0
+        ).length;
+
+    onlineCount.textContent =
+        `● ${guestCount} ${guestCount === 1
+            ? "guest"
+            : "guests"} online`;
+
+}
+
+
+// ==========================================
+// Listen for Online Guests
+// ==========================================
+
+function loadPresence() {
+
+    if (presenceUnsubscribe) {
+        return;
+    }
+
+    presenceUnsubscribe = onValue(
+
+        ref(database, "baewatch/presence"),
+
+        snapshot => {
+
+            onlineGuests = snapshot.val() || {};
+
+            presenceLoaded = true;
+
+            renderOnlineCount();
+
+        },
+
+        error => {
+
+            console.error(error);
+
+            presenceLoaded = false;
+
+            onlineCount.textContent =
+                "Guest count unavailable";
+
+        }
+
+    );
+
+}
+
+
+// ==========================================
+// Stop Presence Listener
+// ==========================================
+
+function stopPresenceListener() {
+
+    if (presenceUnsubscribe) {
+
+        presenceUnsubscribe();
+
+        presenceUnsubscribe = null;
+
+    }
+
+    onlineGuests = {};
+
+    presenceLoaded = false;
+
+    renderOnlineCount();
+
+}
+
+
+// ==========================================
+// Remove Current Connection
+// ==========================================
+
+async function clearPresence() {
+
+    const oldRef = presenceRef;
+    const oldDisconnect = presenceDisconnect;
+
+    presenceRef = null;
+    presenceDisconnect = null;
+
+    if (!oldRef) {
+        return;
+    }
+
+    try {
+
+        await remove(oldRef);
+
+        if (oldDisconnect) {
+
+            await oldDisconnect.cancel();
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Presence cleanup:",
+            error
+        );
+
+    }
+
+}
+
+
+// ==========================================
+// Register Guest Connection
+// ==========================================
+
+async function registerPresence() {
+
+    if (!canTrackPresence() || presenceRef) {
+        return;
+    }
+
+    const userId = currentUser.uid;
+
+    const connectionRef = push(
+
+        ref(
+            database,
+            `baewatch/presence/${userId}`
+        )
+
+    );
+
+    const disconnectHandler =
+        onDisconnect(connectionRef);
+
+    presenceRef = connectionRef;
+    presenceDisconnect = disconnectHandler;
+
+    try {
+
+        // Register server-side cleanup before
+        // marking this connection as online.
+
+        await disconnectHandler.remove();
+
+        if (
+            !canTrackPresence() ||
+            currentUser.uid !== userId ||
+            presenceRef !== connectionRef
+        ) {
+
+            await disconnectHandler.cancel();
+
+            if (presenceRef === connectionRef) {
+
+                presenceRef = null;
+                presenceDisconnect = null;
+
+            }
+
+            return;
+
+        }
+
+        await set(
+
+            connectionRef,
+
+            {
+                roomId: "main-lounge",
+                connectedAt: serverTimestamp()
+            }
+
+        );
+
+    } catch (error) {
+
+        console.error(
+            "Presence registration:",
+            error
+        );
+
+        if (presenceRef === connectionRef) {
+
+            presenceRef = null;
+            presenceDisconnect = null;
+
+        }
+
+        if (connected) {
+
+            try {
+
+                await remove(connectionRef);
+
+                await disconnectHandler.cancel();
+
+            } catch (cleanupError) {
+
+                console.error(cleanupError);
+
+            }
+
+        }
+
+    }
+
+}
+
+
+// ==========================================
+// Synchronize Guest Presence
+// ==========================================
+
+function syncPresence() {
+
+    if (
+        currentUser &&
+        banLoaded &&
+        !banned
+    ) {
+
+        loadPresence();
+
+    } else {
+
+        stopPresenceListener();
+
+    }
+
+    renderOnlineCount();
+
+    if (!connected) {
+
+        // Firebase handles disconnected records.
+        // A fresh connection ID is used on reconnect.
+
+        presenceRef = null;
+        presenceDisconnect = null;
+
+        return;
+
+    }
+
+    presenceQueue = presenceQueue
+
+        .then(async () => {
+
+            if (!connected) {
+                return;
+            }
+
+            if (canTrackPresence()) {
+
+                await registerPresence();
+
+            } else {
+
+                await clearPresence();
+
+            }
+
+        })
+
+        .catch(error => {
+
+            console.error(
+                "Presence synchronization:",
+                error
+            );
+
+        });
+
+}
 
 // ==========================================
 // END | THE BAE WATCH
