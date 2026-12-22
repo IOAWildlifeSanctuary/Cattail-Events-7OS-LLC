@@ -425,9 +425,9 @@ function updateControls() {
         messageInput.placeholder =
             "Type a message...";
 
-            syncPresence();
-    }
 
+    }
+            syncPresence();
 }
 
 
