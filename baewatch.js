@@ -1,8 +1,8 @@
-// CATTAIL EVENTS | THE BAE WATCH — permanent and custom breakout rooms
+// CATTAIL EVENTS | THE BAE WATCH — Phase 5 message spam protection
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getDatabase, ref, onValue, push, set, query, orderByChild, limitToLast,
-    serverTimestamp, onDisconnect, remove, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+    serverTimestamp, onDisconnect, remove, runTransaction, update } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
@@ -170,6 +170,17 @@ let saving = false, sending = false, switching = false, signingIn = false, creat
 let roomId = MAIN, reservation = null, presenceRef = null, presencePending = false;
 let subscriptions = [], messageUnsubscribe = null, messageRoom = null;
 let generation = 0, connectionGeneration = 0;
+// Server-time cooldown. Firebase rules enforce it even if the browser is modified.
+let rateLoaded = false, lastMessageAt = null, serverOffset = 0;
+function cooldownMs() {
+    if (settings.slowModeEnabled !== true) return 3000;
+    const seconds = settings.slowModeSeconds;
+    return (Number.isInteger(seconds) && seconds >= 3 && seconds <= 60 ? seconds : 5) * 1000;
+}
+function waitMs() {
+    if (lastMessageAt === null) return 0;
+    return Math.max(0, lastMessageAt + cooldownMs() - (Date.now() + serverOffset));
+}
 
 function eligible() {
     return Boolean(user && connected && banLoaded && !banned && profileLoaded && displayName);
@@ -230,25 +241,34 @@ function roomAccess() {
     return breakoutOpen(roomId) && Boolean(reservation && slotsFor(roomId).includes(reservation.slot) && seatActive(members[roomId]?.[reservation.slot]) &&
         sameSeat(members[roomId]?.[reservation.slot], reservation));
 }
-function canSend() {
+function canType() {
     return eligible() && roomAccess() && settings.chatEnabled === true && !sending && !switching && !creating;
+}
+function canSend() {
+    return canType() && rateLoaded && waitMs() === 0;
 }
 function canJoin() {
     return eligible() && presenceRef && presenceLoaded && membersLoaded &&
         Boolean(presence[user.uid]?.[presenceRef.key]) && !switching && !sending && !creating;
 }
-function updateControls() {
-    nameInput.disabled = !user || !connected || !profileLoaded || !banLoaded || banned || saving;
-    saveButton.disabled = nameInput.disabled;
-    saveButton.textContent = saving ? "Saving..." : "Save Name ♡";
-    input.disabled = !canSend();
-    sendButton.disabled = input.disabled;
-    sendButton.textContent = banned ? "Chat Restricted" : !connected ? "Connecting..." :
-        sending ? "Sending..." : settingsLoaded && settings.chatEnabled !== true ? "Chat Closed" : "Send ♡";
+function updateSendControls() {
+    const remaining = Math.ceil(waitMs() / 1000);
+    input.disabled = !canType();
+    sendButton.disabled = !canSend();
+    const label = banned ? "Chat Restricted" : !connected ? "Connecting..." :
+        sending ? "Sending..." : settingsLoaded && settings.chatEnabled !== true ? "Chat Closed" :
+        !rateLoaded ? "Checking..." : remaining > 0 ? `Wait ${remaining}s` : "Send ♡";
+    if (sendButton.textContent !== label) sendButton.textContent = label;
     input.placeholder = banned ? "Your chat access is restricted." :
         !connected ? "Connecting to The Bae Watch..." :
         !displayName ? "Save your display name to start chatting." :
         !roomAccess() || settings.chatEnabled !== true ? "Chat is currently unavailable." : "Type a message...";
+}
+function updateControls() {
+    nameInput.disabled = !user || !connected || !profileLoaded || !banLoaded || banned || saving;
+    saveButton.disabled = nameInput.disabled;
+    saveButton.textContent = saving ? "Saving..." : "Save Name ♡";
+    updateSendControls();
     returnButton.disabled = roomId === MAIN || switching || !connected || sending || creating;
     if (notice) notice.textContent = banned ? "Your chat access is restricted." :
         !connected ? "Connecting to The Bae Watch..." :
@@ -479,6 +499,7 @@ function startGuest(next) {
     user = next; connected = false; banned = false; displayName = "";
     profileLoaded = banLoaded = settingsLoaded = roomsLoaded = presenceLoaded = membersLoaded = false;
     settings = {}; rooms = {}; presence = {}; members = {};
+    rateLoaded = false; lastMessageAt = null; serverOffset = 0;
     presenceRef = null; presencePending = false; reservation = null;
     switching = saving = sending = creating = false;
     feedback(createFeedback);
@@ -502,6 +523,20 @@ function startGuest(next) {
         refresh();
     }, () => feedback(profileFeedback, "Couldn't load your guest profile."));
     listen("baewatch/settings", value => { settings = value || {}; settingsLoaded = true; refresh(); });
+    listen(".info/serverTimeOffset", value => {
+        serverOffset = Number.isFinite(value) ? value : 0;
+        updateSendControls();
+    });
+    // Read only your own cooldown record, shared across tabs and breakout rooms.
+    listen("baewatch/chatRate/" + next.uid, value => {
+        lastMessageAt = Number.isFinite(value?.timestamp) ? value.timestamp : null;
+        rateLoaded = true;
+        updateSendControls();
+    }, () => {
+        rateLoaded = false;
+        feedback(chatFeedback, "Unable to check the chat cooldown. Please refresh or contact the host.");
+        updateSendControls();
+    });
     // Start access-controlled listeners only after the ban status is known.
     let protectedOff = [];
     listen("baewatch/bannedUsers/" + next.uid, value => {
@@ -541,19 +576,35 @@ async function saveName(event) {
 }
 async function send(event) {
     event.preventDefault();
-    if (!canSend()) return;
+    if (!canSend()) {
+        if (canType() && waitMs() > 0) feedback(chatFeedback, `Please wait ${Math.ceil(waitMs()/1000)} seconds before sending again. ♡`);
+        return;
+    }
     const text = input.value.trim();
     if (!text || text.length > 500) return feedback(chatFeedback, "Enter a message of 1–500 characters.");
-    const id = roomId;
+    const id = roomId, uid = user.uid, g = generation;
+    const messageId = push(ref(db, "baewatch/messages/" + id)).key;
     sending = true; feedback(chatFeedback); updateControls();
     try {
-        await set(push(ref(db, "baewatch/messages/" + id)), {
-            userId: user.uid, displayName, text, timestamp: serverTimestamp()
+        // An atomic update creates the message AND advances the per-account timer.
+        // The server checks both records together and rejects direct message writes.
+        await update(ref(db, "baewatch"), {
+            ["messages/" + id + "/" + messageId]: {
+                userId: uid, displayName, text, timestamp: serverTimestamp()
+            },
+            ["chatRate/" + uid]: { timestamp: serverTimestamp(), roomId: id, messageId }
         });
-        if (roomId === id) { input.value = ""; chat.scrollTop = chat.scrollHeight; }
+        if (generation === g && roomId === id) {
+            input.value = ""; chat.scrollTop = chat.scrollHeight;
+        }
     } catch (error) {
-        console.error(error); feedback(chatFeedback, "Message couldn't be sent. Check your room access and connection.");
-    } finally { sending = false; refresh(); if (!input.disabled) input.focus(); }
+        console.error("Message send:", error);
+        if (generation === g) feedback(chatFeedback,
+            waitMs() > 0 ? `Please wait ${Math.ceil(waitMs()/1000)} seconds and try again. ♡` :
+            "Message wasn't sent. Wait a few seconds, then check room access or your connection.");
+    } finally {
+        if (generation === g) { sending = false; refresh(); if (!input.disabled) input.focus(); }
+    }
 }
 $("profile-form").addEventListener("submit", saveName);
 saveButton.addEventListener("click", saveName);
@@ -645,6 +696,8 @@ createButton.addEventListener("click", createRoom);
 } else {
     console.warn("Bae Watch: custom-room form fields not found; chat and joining remain available.");
 }
+// Refresh the countdown only; avoid rebuilding room cards every quarter-second.
+setInterval(updateSendControls, 250);
 nameInput.maxLength = 30; input.maxLength = 500;
 updateControls();
 onAuthStateChanged(auth, async next => {
