@@ -1,39 +1,8 @@
-
-// ==========================================
-// CATTAIL EVENTS | THE BAE WATCH
-// ==========================================
-
-import { initializeApp }
-    from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-
-import {
-    getAuth,
-    signInAnonymously,
-    onAuthStateChanged
-}
-    from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-
-
-import {
-    getDatabase,
-    ref,
-    onValue,
-    push,
-    set,
-    query,
-    orderByChild,
-    limitToLast,
-    serverTimestamp,
-    onDisconnect,
-    remove
-}
-    from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
-
-
-
-// ==========================================
-// Firebase Configuration
-// ==========================================
+// CATTAIL EVENTS | THE BAE WATCH — permanent breakout rooms
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getDatabase, ref, onValue, push, set, query, orderByChild, limitToLast,
+    serverTimestamp, onDisconnect, remove, runTransaction } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
@@ -47,72 +16,23 @@ const firebaseConfig = {
 };
 
 
-// ==========================================
-// Initialize Firebase
-// ==========================================
-
 const app = initializeApp(firebaseConfig);
-
 const auth = getAuth(app);
-const database = getDatabase(app);
-
-let currentUser = null;
-let displayName = "";
-
-let connected = false;
-let chatEnabled = false;
-let settingsLoaded = false;
-let profileLoaded = false;
-let banLoaded = false;
-let banned = false;
-let roomActive = false;
-
-let savingProfile = false;
-let sendingMessage = false;
-let signingIn = false;
-
-let messagesUnsubscribe = null;
-
-const listeners = [];
-
-
-// Live guest presence
-
-let presenceRef = null;
-let presenceDisconnect = null;
-let presenceQueue = Promise.resolve();
-
-let presenceUnsubscribe = null;
-let onlineGuests = {};
-let presenceLoaded = false;
-
-
-// ==========================================
-// HTML Elements
-// ==========================================
-
+const db = getDatabase(app);
 const $ = id => document.getElementById(id);
+const MAIN = "main-lounge";
+const ROOM_IDS = ["shallows", "deep-end", "cove", "lagoon"];
+const SLOTS = ["s1", "s2", "s3", "s4", "s5", "s6"];
+const ICONS = { shallows: "🌊", "deep-end": "🐚", cove: "🌴", lagoon: "♡" };
 
-const profileForm = $("profile-form");
 const nameInput = $("display-name");
-const saveNameButton = $("save-name");
-
-const chatForm = $("chat-form");
-const messageInput = $("message-input");
+const saveButton = $("save-name");
+const input = $("message-input");
 const sendButton = $("send-message");
-
-const chatMessages = $("chat-messages");
-
-const currentRoomName = $("current-room-name");
-const currentRoomDescription =
-    $("current-room-description");
-
-const onlineCount = $("online-count");
-
-
-// ==========================================
-// Additional Styling
-// ==========================================
+const chat = $("chat-messages");
+const roomList = $("room-list");
+const returnButton = $("return-lounge");
+const notice = document.querySelector(".setup-notice");
 
 const style = document.createElement("style");
 
@@ -208,1389 +128,410 @@ style.textContent = `
 document.head.appendChild(style);
 
 
-// ==========================================
-// Feedback Messages
-// ==========================================
-
-function createFeedback(container) {
-
-    const element = document.createElement("p");
-
-    element.className = "bae-feedback";
-
-    element.setAttribute("role", "status");
-
-    element.hidden = true;
-
-    container.appendChild(element);
-
-    return element;
-
+// Keep feedback below the forms rather than squeezing the input row.
+const extraStyle = document.createElement("style");
+extraStyle.textContent = `
+    .room-feedback { margin: 12px 0; line-height: 1.5; }
+    .breakout-room.active { border-color: #FFB875; }
+    .breakout-room .join-button:disabled { opacity: .65; }
+    .chat-messages .live-message-time { flex-shrink: 0; }
+`;
+document.head.appendChild(extraStyle);
+function feedbackAfter(element) {
+    const p = document.createElement("p");
+    p.className = "bae-feedback";
+    p.setAttribute("role", "status");
+    p.hidden = true;
+    element.insertAdjacentElement("afterend", p);
+    return p;
+}
+const profileFeedback = feedbackAfter($("profile-form"));
+const chatFeedback = feedbackAfter($("chat-form"));
+const roomFeedback = feedbackAfter(roomList);
+function feedback(el, message = "", success = false) {
+    el.textContent = message;
+    el.hidden = !message;
+    el.classList.toggle("success", success);
 }
 
-const profileFeedback =
-    createFeedback(profileForm);
+let user = null, displayName = "", connected = false, banned = false;
+let profileLoaded = false, banLoaded = false, settingsLoaded = false;
+let roomsLoaded = false, presenceLoaded = false, membersLoaded = false;
+let settings = {}, rooms = {}, presence = {}, members = {};
+let saving = false, sending = false, switching = false, signingIn = false;
+let roomId = MAIN, reservation = null, presenceRef = null, presencePending = false;
+let subscriptions = [], messageUnsubscribe = null, messageRoom = null;
+let generation = 0, connectionGeneration = 0;
 
-const chatFeedback =
-    createFeedback(chatForm);
-
-
-function showFeedback(element, message, success = false) {
-
-    element.textContent = message;
-
-    element.classList.toggle("success", success);
-
-    element.hidden = false;
-
+function eligible() {
+    return Boolean(user && connected && banLoaded && !banned && profileLoaded && displayName);
 }
-
-
-// ==========================================
-// Initial Page Setup
-// ==========================================
-
-currentRoomName.textContent = "The Main Lounge";
-
-currentRoomDescription.textContent =
-    "General conversation for all event guests.";
-
-onlineCount.textContent =
-    "Live guest count coming soon";
-
-nameInput.maxLength = 30;
-
-messageInput.maxLength = 500;
-
-chatMessages.replaceChildren();
-
-chatMessages.setAttribute("role", "log");
-
-chatMessages.setAttribute("aria-live", "polite");
-
-
-// ==========================================
-// Disable Upcoming Breakout Features
-// ==========================================
-
-document.querySelectorAll(
-    "button[data-room-id]"
-).forEach(button => {
-
-    button.disabled = true;
-
-    button.title = "Breakout rooms are coming soon.";
-
-});
-
-
-const createRoomButton = $("create-room");
-
-if (createRoomButton) {
-
-    createRoomButton.disabled = true;
-
-    createRoomButton.textContent =
-        "Breakout Rooms Coming Soon";
-
+function seatActive(seat) {
+    return Boolean(seat && typeof seat.uid === "string" &&
+        typeof seat.connectionId === "string" &&
+        presence[seat.uid]?.[seat.connectionId]);
 }
-
-
-const createRoomForm = $("create-room-form");
-
-if (createRoomForm) {
-
-    createRoomForm.addEventListener(
-        "submit",
-        event => event.preventDefault()
-    );
-
-    createRoomForm.querySelectorAll(
-        "input, select, textarea, button"
-    ).forEach(element => {
-
-        element.disabled = true;
-
-    });
-
+function activeSeats(id) {
+    return SLOTS.map(slot => members[id]?.[slot]).filter(seatActive);
 }
-
-
-// ==========================================
-// Guest Permissions
-// ==========================================
-
-function canSaveProfile() {
-
-    return Boolean(
-
-        currentUser &&
-        connected &&
-        profileLoaded &&
-        banLoaded &&
-        !banned &&
-        !savingProfile
-
-    );
-
+function sameSeat(seat, mine) {
+    return seat?.uid === mine?.uid && seat?.connectionId === mine?.connectionId;
 }
-
-
-function canSendMessage() {
-
-    return Boolean(
-
-        currentUser &&
-        connected &&
-        profileLoaded &&
-        banLoaded &&
-        settingsLoaded &&
-        !banned &&
-        chatEnabled &&
-        roomActive &&
-        displayName &&
-        !sendingMessage
-
-    );
-
+function breakoutOpen(id) {
+    return ROOM_IDS.includes(id) && settingsLoaded && roomsLoaded &&
+        settings.breakoutRoomsEnabled === true && rooms[id]?.active === true &&
+        rooms[id]?.capacity === 6;
 }
-
-
-// ==========================================
-// Update Guest Controls
-// ==========================================
-
+function roomAccess() {
+    if (!roomsLoaded || !settingsLoaded || !banLoaded || banned) return false;
+    if (roomId === MAIN) return rooms[MAIN]?.active === true;
+    return breakoutOpen(roomId) && Boolean(reservation && seatActive(members[roomId]?.[reservation.slot]) &&
+        sameSeat(members[roomId]?.[reservation.slot], reservation));
+}
+function canSend() {
+    return eligible() && roomAccess() && settings.chatEnabled === true && !sending && !switching;
+}
+function canJoin() {
+    return eligible() && presenceRef && presenceLoaded && membersLoaded &&
+        Boolean(presence[user.uid]?.[presenceRef.key]) && !switching && !sending;
+}
 function updateControls() {
-
-    nameInput.disabled = !canSaveProfile();
-
-    saveNameButton.disabled = !canSaveProfile();
-
-    messageInput.disabled = !canSendMessage();
-
-    sendButton.disabled = !canSendMessage();
-
-
-    saveNameButton.textContent = savingProfile
-
-        ? "Saving..."
-
-        : "Save Name ♡";
-
-
-    if (banned) {
-
-        sendButton.textContent = "Chat Restricted";
-
-        messageInput.placeholder =
-            "Your chat access is restricted.";
-
-    } else if (!connected) {
-
-        sendButton.textContent = "Connecting...";
-
-        messageInput.placeholder =
-            "Connecting to The Bae Watch...";
-
-    } else if (!settingsLoaded || !banLoaded ||
-               !profileLoaded) {
-
-        sendButton.textContent = "Loading...";
-
-        messageInput.placeholder =
-            "Loading The Bae Watch...";
-
-    } else if (!chatEnabled || !roomActive) {
-
-        sendButton.textContent = "Chat Closed";
-
-        messageInput.placeholder =
-            "Chat is temporarily closed.";
-
-    } else if (!displayName) {
-
-        sendButton.textContent = "Send ♡";
-
-        messageInput.placeholder =
-            "Save your display name to start chatting.";
-
-    } else if (sendingMessage) {
-
-        sendButton.textContent = "Sending...";
-
-    } else {
-
-        sendButton.textContent = "Send ♡";
-
-        messageInput.placeholder =
-            "Type a message...";
-
-
-    }
-            syncPresence();
+    nameInput.disabled = !user || !connected || !profileLoaded || !banLoaded || banned || saving;
+    saveButton.disabled = nameInput.disabled;
+    saveButton.textContent = saving ? "Saving..." : "Save Name ♡";
+    input.disabled = !canSend();
+    sendButton.disabled = input.disabled;
+    sendButton.textContent = banned ? "Chat Restricted" : !connected ? "Connecting..." :
+        sending ? "Sending..." : settingsLoaded && settings.chatEnabled !== true ? "Chat Closed" : "Send ♡";
+    input.placeholder = banned ? "Your chat access is restricted." :
+        !connected ? "Connecting to The Bae Watch..." :
+        !displayName ? "Save your display name to start chatting." :
+        !roomAccess() || settings.chatEnabled !== true ? "Chat is currently unavailable." : "Type a message...";
+    returnButton.disabled = roomId === MAIN || switching || !connected || sending;
+    if (notice) notice.textContent = banned ? "Your chat access is restricted." :
+        !connected ? "Connecting to The Bae Watch..." :
+        !profileLoaded || !banLoaded || !settingsLoaded || !roomsLoaded ? "Loading The Bae Watch..." :
+        "You're connected! Make waves and make connections. ♡";
+    $("current-room-name").textContent = rooms[roomId]?.name || "The Main Lounge";
+    $("current-room-description").textContent = rooms[roomId]?.description || "";
+    const total = Object.values(presence).filter(x => x && Object.keys(x).length).length;
+    const here = activeSeats(roomId).length;
+    $("online-count").textContent = banned ? "Access restricted" :
+        !connected || !presenceLoaded ? "Connecting..." :
+        roomId === MAIN ? `● ${total} ${total === 1 ? "guest" : "guests"} online` :
+        `${here}/6 in this room · ${total} online`;
+    renderRooms();
 }
-
-
-updateControls();
-
-showFeedback(
-    profileFeedback,
-    "Connecting to The Bae Watch..."
-);
-
-
-// ==========================================
-// Authentication
-// ==========================================
-
-onAuthStateChanged(auth, async user => {
-
-    stopListeners();
-
-    currentUser = user;
-
-    displayName = "";
-
-    connected = false;
-    chatEnabled = false;
-    settingsLoaded = false;
-    profileLoaded = false;
-    banLoaded = false;
-    banned = false;
-    roomActive = false;
-
-    nameInput.value = "";
-
-    chatMessages.replaceChildren();
-
-    updateControls();
-
-    if (user) {
-
-        signingIn = false;
-
-        loadConnection();
-        loadProfile();
-        loadSettings();
-        loadRoom();
-        loadBanStatus();
-
-    } else if (!signingIn) {
-
-        signingIn = true;
-
-        try {
-
-            await signInAnonymously(auth);
-
-        } catch (error) {
-
-            console.error(error);
-
-            signingIn = false;
-
-            showFeedback(
-                profileFeedback,
-                "Unable to connect. Please refresh the page."
-            );
-
-        }
-
+function renderRooms() {
+    roomList.replaceChildren();
+    for (const id of ROOM_IDS) {
+        const room = rooms[id];
+        if (!room) continue;
+        const count = activeSeats(id).length;
+        const alreadyIn = activeSeats(id).some(seat => seat.uid === user?.uid);
+        const card = document.createElement("div");
+        card.className = "breakout-room" + (roomId === id ? " active" : "");
+        card.dataset.roomId = id;
+        const icon = document.createElement("span");
+        icon.className = "room-icon"; icon.textContent = ICONS[id];
+        const info = document.createElement("div");
+        info.className = "room-info";
+        const title = document.createElement("h3"); title.textContent = room.name;
+        const desc = document.createElement("p"); desc.className = "room-description"; desc.textContent = room.description;
+        const capacity = document.createElement("p"); capacity.className = "room-capacity";
+        capacity.textContent = membersLoaded && presenceLoaded ? `${count} / 6 guests` : "Loading occupancy...";
+        info.append(title, desc, capacity);
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "action-button join-button"; button.dataset.roomId = id;
+        button.textContent = roomId === id ? "Joined" : !breakoutOpen(id) ? "Closed" :
+            alreadyIn ? "Joined in another tab" : count >= 6 ? "Room Full" : "Join ♡";
+        button.disabled = !canJoin() || !breakoutOpen(id) || roomId === id || alreadyIn || count >= 6;
+        button.addEventListener("click", () => switchRoom(id));
+        card.append(icon, info, button); roomList.appendChild(card);
     }
-
-});
-
-
-// ==========================================
-// Clean Up Firebase Listeners
-// ==========================================
-
-
-function stopListeners() {
-
-    listeners.splice(0).forEach(unsubscribe => {
-
-        unsubscribe();
-
-    });
-
-    stopMessages();
-
-    stopPresenceListener();
-
-    if (connected && presenceRef) {
-
-        presenceQueue = presenceQueue
-            .then(() => clearPresence())
-            .catch(console.error);
-
-    }
-
 }
-
 function stopMessages() {
-
-    if (messagesUnsubscribe) {
-
-        messagesUnsubscribe();
-
-        messagesUnsubscribe = null;
-
+    if (messageUnsubscribe) messageUnsubscribe();
+    messageUnsubscribe = null;
+    messageRoom = null;
+}
+function emptyChat(text) {
+    chat.replaceChildren();
+    const p = document.createElement("p"); p.className = "chat-empty"; p.textContent = text; chat.appendChild(p);
+}
+function renderMessages(messages) {
+    const bottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+    const scroll = chat.scrollTop;
+    chat.replaceChildren();
+    if (!messages.length) return emptyChat("The room is quiet. Be the first to say hello! ♡");
+    for (const m of messages) {
+        const item = document.createElement("div");
+        const own = m.userId === user?.uid;
+        item.className = "live-message" + (own ? " own-message" : "");
+        const header = document.createElement("div"); header.className = "live-message-header";
+        const name = document.createElement("span"); name.className = "live-message-name";
+        name.textContent = (m.displayName || "Guest") + (own ? " (You)" : "");
+        const time = document.createElement("span"); time.className = "live-message-time";
+        time.textContent = typeof m.timestamp === "number" ? new Date(m.timestamp).toLocaleTimeString([], {
+            hour: "numeric", minute: "2-digit"
+        }) : "Sending...";
+        const body = document.createElement("p"); body.className = "live-message-text"; body.textContent = m.text || "";
+        header.append(name, time); item.append(header, body); chat.appendChild(item);
     }
-
+    chat.scrollTop = bottom ? chat.scrollHeight : scroll;
 }
-
-
-
-// ==========================================
-// Connection Monitoring
-// ==========================================
-
-function loadConnection() {
-
-    listeners.push(
-
-        onValue(
-
-            ref(database, ".info/connected"),
-
-            snapshot => {
-
-                connected = snapshot.val() === true;
-
-                updateControls();
-
-            }
-
-        )
-
-    );
-
-}
-
-
-// ==========================================
-// Load Guest Profile
-// ==========================================
-
-function loadProfile() {
-
-    listeners.push(
-
-        onValue(
-
-            ref(
-                database,
-                `baewatch/profiles/${currentUser.uid}`
-            ),
-
-            snapshot => {
-
-                const profile = snapshot.val() || {};
-
-                displayName = profile.displayName || "";
-
-                nameInput.value = displayName;
-
-                profileLoaded = true;
-
-                if (displayName) {
-
-                    showFeedback(
-
-                        profileFeedback,
-
-                        `Welcome, ${displayName}! Make waves and make connections. ♡`,
-
-                        true
-
-                    );
-
-                } else {
-
-                    showFeedback(
-
-                        profileFeedback,
-
-                        "Choose a display name to join the conversation."
-
-                    );
-
-                }
-
-                updateControls();
-
-            },
-
-            error => {
-
-                console.error(error);
-
-                profileLoaded = false;
-
-                updateControls();
-
-                showFeedback(
-                    profileFeedback,
-                    "Unable to load your guest profile."
-                );
-
-            }
-
-        )
-
-    );
-
-}
-
-
-// ==========================================
-// Save Guest Display Name
-// ==========================================
-
-async function saveDisplayName(event) {
-
-    event.preventDefault();
-
-    if (!canSaveProfile()) {
+function syncMessages() {
+    if (!connected || !roomAccess()) {
+        stopMessages();
+        emptyChat(banned ? "Your access is restricted." : "Waiting for room access...");
         return;
     }
-
-    const name = nameInput.value.trim();
-
-    if (!name || name.length > 30) {
-
-        showFeedback(
-
-            profileFeedback,
-
-            "Please enter a display name between 1 and 30 characters."
-
-        );
-
-        return;
-
-    }
-
-    savingProfile = true;
-
-    updateControls();
-
-    try {
-
-        await set(
-
-            ref(
-                database,
-                `baewatch/profiles/${currentUser.uid}`
-            ),
-
-            {
-                displayName: name,
-                updatedAt: serverTimestamp()
-            }
-
-        );
-
-        showFeedback(
-
-            profileFeedback,
-
-            `Your display name has been saved, ${name}! ♡`,
-
-            true
-
-        );
-
-    } catch (error) {
-
-        console.error(error);
-
-        showFeedback(
-
-            profileFeedback,
-
-            "Unable to save your display name. Please try again."
-
-        );
-
-    } finally {
-
-        savingProfile = false;
-
-        updateControls();
-
-    }
-
-}
-
-
-// ==========================================
-// Load Administrator Settings
-// ==========================================
-
-function loadSettings() {
-
-    listeners.push(
-
-        onValue(
-
-            ref(database, "baewatch/settings"),
-
-            snapshot => {
-
-                const settings = snapshot.val() || {};
-
-                chatEnabled =
-                    settings.chatEnabled === true;
-
-                settingsLoaded = true;
-
-                if (!chatEnabled) {
-
-                    showFeedback(
-
-                        chatFeedback,
-
-                        "Chat is temporarily closed. Check back soon! ♡"
-
-                    );
-
-                } else {
-
-                    chatFeedback.hidden = true;
-
-                }
-
-                updateControls();
-
-            },
-
-            error => {
-
-                console.error(error);
-
-                settingsLoaded = false;
-
-                updateControls();
-
-                showFeedback(
-                    chatFeedback,
-                    "Unable to load chat settings."
-                );
-
-            }
-
-        )
-
-    );
-
-}
-
-
-// ==========================================
-// Load Main Lounge Information
-// ==========================================
-
-function loadRoom() {
-
-    listeners.push(
-
-        onValue(
-
-            ref(
-                database,
-                "baewatch/rooms/main-lounge"
-            ),
-
-            snapshot => {
-
-                const room = snapshot.val() || {};
-
-                roomActive = room.active === true;
-
-                currentRoomName.textContent =
-                    room.name || "The Main Lounge";
-
-                currentRoomDescription.textContent =
-                    room.description || "";
-
-                updateControls();
-
-            },
-
-            error => {
-
-                console.error(error);
-
-                roomActive = false;
-
-                updateControls();
-
-            }
-
-        )
-
-    );
-
-}
-
-
-// ==========================================
-// Guest Ban Status
-// ==========================================
-
-function loadBanStatus() {
-
-    listeners.push(
-
-        onValue(
-
-            ref(
-                database,
-                `baewatch/bannedUsers/${currentUser.uid}`
-            ),
-
-            snapshot => {
-
-                banned = snapshot.val() === true;
-
-                banLoaded = true;
-
-                if (banned) {
-
-                    stopMessages();
-
-                    chatMessages.replaceChildren();
-
-                    showEmptyChat(
-                        "Your access to The Bae Watch is restricted."
-                    );
-
-                    showFeedback(
-                        chatFeedback,
-                        "Your chat access has been restricted."
-                    );
-
-                } else {
-
-                    if (!messagesUnsubscribe) {
-
-                        loadMessages();
-
-                    }
-
-                    if (chatEnabled) {
-
-                        chatFeedback.hidden = true;
-
-                    }
-
-                }
-
-                updateControls();
-
-            },
-
-            error => {
-
-                console.error(error);
-
-                banLoaded = false;
-
-                stopMessages();
-
-                chatMessages.replaceChildren();
-
-                updateControls();
-
-                showFeedback(
-                    chatFeedback,
-                    "Unable to verify chat access."
-                );
-
-            }
-
-        )
-
-    );
-
-}
-
-
-// ==========================================
-// Empty Chat Message
-// ==========================================
-
-function showEmptyChat(message) {
-
-    const element = document.createElement("p");
-
-    element.className = "chat-empty";
-
-    element.textContent = message;
-
-    chatMessages.appendChild(element);
-
-}
-
-
-// ==========================================
-// Load Real-Time Messages
-// ==========================================
-
-function loadMessages() {
-
+    if (messageRoom === roomId && messageUnsubscribe) return;
     stopMessages();
-
-    const messagesQuery = query(
-
-        ref(
-            database,
-            "baewatch/messages/main-lounge"
-        ),
-
-        orderByChild("timestamp"),
-
-        limitToLast(100)
-
-    );
-
-
-    messagesUnsubscribe = onValue(
-
-        messagesQuery,
-
-        snapshot => {
-
-            if (banned || !banLoaded) {
+    const id = roomId, g = generation;
+    messageRoom = id;
+    emptyChat("Loading conversation...");
+    messageUnsubscribe = onValue(query(ref(db, "baewatch/messages/" + id),
+        orderByChild("timestamp"), limitToLast(100)), snap => {
+        if (generation !== g || roomId !== id || !roomAccess()) return;
+        const messages = []; snap.forEach(child => { messages.push(child.val()); });
+        renderMessages(messages);
+    }, error => {
+        if (generation !== g || roomId !== id) return;
+        console.error("Chat read:", error);
+        stopMessages(); emptyChat("Chat unavailable. Please reconnect or return to the lounge.");
+    });
+}
+function enterRoom(id) {
+    stopMessages();
+    roomId = id;
+    input.value = "";
+    emptyChat("Loading conversation...");
+    updateControls();
+    syncMessages();
+}
+async function releaseSeat(seat) {
+    if (!seat || !connected) return;
+    // Only remove the exact reservation made by this connection.
+    await runTransaction(ref(db, `baewatch/members/${seat.roomId}/${seat.slot}`),
+        existing => sameSeat(existing, seat) ? null : undefined, {applyLocally: false});
+}
+async function switchRoom(id) {
+    if (id === roomId || switching || sending || !connected) return;
+    if (id !== MAIN && (!canJoin() || !breakoutOpen(id))) return;
+    switching = true;
+    feedback(roomFeedback);
+    updateControls();
+    const g = generation, cg = connectionGeneration;
+    const validSession = () => generation === g && connectionGeneration === cg && connected && eligible();
+    try {
+        const old = reservation;
+        if (old) await releaseSeat(old);
+        if (!validSession()) return;
+        reservation = null;
+        enterRoom(MAIN);
+        if (id === MAIN) return;
+        const uid = user.uid, connectionId = presenceRef?.key;
+        if (!connectionId) throw new Error("Presence not ready");
+        if (activeSeats(id).some(s => s.uid === uid)) {
+            feedback(roomFeedback, "This account is already in that room in another tab.");
+            return;
+        }
+        for (const slot of SLOTS) {
+            if (!validSession() || !breakoutOpen(id)) break;
+            if (seatActive(members[id]?.[slot])) continue;
+            const claim = {uid, connectionId};
+            let result;
+            try {
+                result = await runTransaction(ref(db, `baewatch/members/${id}/${slot}`),
+                    existing => seatActive(existing) ? undefined : claim, {applyLocally: false});
+            } catch (error) {
+                // Another guest may have claimed this seat. The database rules decide.
+                console.warn("Seat claim:", error.code || error.message);
+                continue;
+            }
+            if (result.committed) {
+                const seat = {...claim, roomId: id, slot};
+                if (!validSession() || !breakoutOpen(id)) {
+                    if (connected && generation === g) await releaseSeat(seat);
+                    return;
+                }
+                reservation = seat;
+                members[id] = {...members[id], [slot]: claim};
+                enterRoom(id);
+                feedback(roomFeedback, `You've joined ${rooms[id].name}! ♡`, true);
                 return;
             }
-
-            const messages = [];
-
-            snapshot.forEach(child => {
-
-                messages.push({
-
-                    id: child.key,
-
-                    ...child.val()
-
-                });
-
-            });
-
-            renderMessages(messages);
-
-        },
-
-        error => {
-
-            console.error(error);
-
-            chatMessages.replaceChildren();
-
-            showEmptyChat(
-                "Chat messages are currently unavailable."
-            );
-
         }
-
-    );
-
-}
-
-
-// ==========================================
-// Format Message Timestamp
-// ==========================================
-
-function formatTime(timestamp) {
-
-    if (typeof timestamp !== "number") {
-
-        return "Sending...";
-
-    }
-
-    return new Date(timestamp).toLocaleTimeString(
-
-        [],
-
-        {
-            hour: "numeric",
-            minute: "2-digit"
-        }
-
-    );
-
-}
-
-
-// ==========================================
-// Render Chat Messages
-// ==========================================
-
-function renderMessages(messages) {
-
-    const nearBottom =
-
-        chatMessages.scrollHeight -
-
-        chatMessages.scrollTop -
-
-        chatMessages.clientHeight < 80;
-
-
-    const previousScroll =
-        chatMessages.scrollTop;
-
-
-    chatMessages.replaceChildren();
-
-
-    if (!messages.length) {
-
-        showEmptyChat(
-
-            "The lounge is quiet. Be the first to say hello! ♡"
-
-        );
-
-        return;
-
-    }
-
-
-    messages.forEach(message => {
-
-        const item = document.createElement("div");
-
-        item.className = "live-message";
-
-
-        const isOwnMessage =
-
-            message.userId === currentUser?.uid;
-
-
-        if (isOwnMessage) {
-
-            item.classList.add("own-message");
-
-        }
-
-
-        const header = document.createElement("div");
-
-        header.className = "live-message-header";
-
-
-        const name = document.createElement("span");
-
-        name.className = "live-message-name";
-
-        name.textContent =
-
-            (message.displayName || "Guest") +
-
-            (isOwnMessage ? " (You)" : "");
-
-
-        const time = document.createElement("span");
-
-        time.className = "live-message-time";
-
-        time.textContent =
-            formatTime(message.timestamp);
-
-
-        const text = document.createElement("p");
-
-        text.className = "live-message-text";
-
-        text.textContent = message.text || "";
-
-
-        header.append(name, time);
-
-        item.append(header, text);
-
-        chatMessages.appendChild(item);
-
-    });
-
-
-    if (nearBottom) {
-
-        chatMessages.scrollTop =
-            chatMessages.scrollHeight;
-
-    } else {
-
-        chatMessages.scrollTop = previousScroll;
-
-    }
-
-}
-
-
-// ==========================================
-// Send Chat Message
-// ==========================================
-
-async function sendMessage(event) {
-
-    event.preventDefault();
-
-    if (!canSendMessage()) {
-        return;
-    }
-
-    const text = messageInput.value.trim();
-
-    if (!text || text.length > 500) {
-
-        showFeedback(
-
-            chatFeedback,
-
-            "Please enter a message between 1 and 500 characters."
-
-        );
-
-        return;
-
-    }
-
-    sendingMessage = true;
-
-    chatFeedback.hidden = true;
-
-    updateControls();
-
-    try {
-
-        const messageRef = push(
-
-            ref(
-                database,
-                "baewatch/messages/main-lounge"
-            )
-
-        );
-
-        await set(
-
-            messageRef,
-
-            {
-                userId: currentUser.uid,
-                displayName: displayName,
-                text: text,
-                timestamp: serverTimestamp()
-            }
-
-        );
-
-        messageInput.value = "";
-
-        chatMessages.scrollTop =
-            chatMessages.scrollHeight;
-
+        feedback(roomFeedback, "Room unavailable or full. Try another room.");
     } catch (error) {
-
-        console.error(error);
-
-        showFeedback(
-
-            chatFeedback,
-
-            "Unable to send your message. Please try again."
-
-        );
-
+        console.error("Room switch:", error);
+        feedback(roomFeedback, "Couldn't switch rooms. Please try again.");
     } finally {
-
-        sendingMessage = false;
-
-        updateControls();
-
-        if (!messageInput.disabled) {
-
-            messageInput.focus();
-
-        }
-
+        switching = false;
+        refresh();
     }
-
 }
-
-
-// ==========================================
-// Form Event Listeners
-// ==========================================
-
-profileForm.addEventListener(
-    "submit",
-    saveDisplayName
-);
-
-saveNameButton.addEventListener(
-    "click",
-    saveDisplayName
-);
-
-chatForm.addEventListener(
-    "submit",
-    sendMessage
-);
-
-sendButton.addEventListener(
-    "click",
-    sendMessage
-);
-
-
-messageInput.addEventListener("keydown", event => {
-
-    if (
-        event.key === "Enter" &&
-        !event.shiftKey &&
-        !event.isComposing
-    ) {
-
-        event.preventDefault();
-
-        sendMessage(event);
-
+function checkReservation() {
+    if (switching || roomId === MAIN || !connected || !membersLoaded || !presenceLoaded) return;
+    if (roomAccess()) return;
+    const old = reservation;
+    reservation = null;
+    enterRoom(MAIN);
+    feedback(roomFeedback, "That breakout room is no longer available. You've returned to the lounge.");
+    if (old && !banned) releaseSeat(old).catch(error => console.error("Release:", error));
+}
+function refresh() {
+    checkReservation();
+    updateControls();
+    syncMessages();
+    syncPresence();
+}
+async function syncPresence() {
+    if (!eligible() || presencePending || presenceRef) return;
+    const uid = user.uid, cg = connectionGeneration, g = generation;
+    const connection = push(ref(db, "baewatch/presence/" + uid));
+    const disconnect = onDisconnect(connection);
+    presencePending = true;
+    try {
+        await disconnect.remove();
+        if (g !== generation || cg !== connectionGeneration || !eligible()) {
+            return;
+        }
+        await set(connection, {roomId: MAIN, connectedAt: serverTimestamp()});
+        if (g !== generation || cg !== connectionGeneration || !eligible()) {
+            // Best effort: a disconnect normally removes this connection.
+            if (connected && user?.uid === uid) await remove(connection);
+            return;
+        }
+        presenceRef = connection;
+        updateControls();
+    } catch (error) {
+        console.error("Presence registration:", error);
+        feedback(roomFeedback, "Your online connection could not be registered. Refresh to retry.");
+    } finally {
+        if (g === generation && cg === connectionGeneration) presencePending = false;
     }
-
+}
+function listen(path, callback, onError) {
+    const g = generation;
+    subscriptions.push(onValue(ref(db, path), snap => {
+        if (g === generation) callback(snap.val());
+    }, error => {
+        if (g !== generation) return;
+        console.error(path, error);
+        if (onError) onError();
+        updateControls();
+    }));
+}
+function clearSubscriptions() {
+    subscriptions.splice(0).forEach(off => off());
+    stopMessages();
+}
+function startGuest(next) {
+    generation++;
+    connectionGeneration++;
+    clearSubscriptions();
+    user = next; connected = false; banned = false; displayName = "";
+    profileLoaded = banLoaded = settingsLoaded = roomsLoaded = presenceLoaded = membersLoaded = false;
+    settings = {}; rooms = {}; presence = {}; members = {};
+    presenceRef = null; presencePending = false; reservation = null;
+    switching = saving = sending = false;
+    roomId = MAIN; nameInput.value = ""; input.value = "";
+    emptyChat("Connecting to The Bae Watch...");
+    updateControls();
+    if (!next) return;
+    listen(".info/connected", value => {
+        connected = value === true;
+        if (!connected) {
+            connectionGeneration++; presenceRef = null; presencePending = false;
+            reservation = null; enterRoom(MAIN);
+        }
+        refresh();
+    });
+    listen("baewatch/profiles/" + next.uid, value => {
+        displayName = value?.displayName || "";
+        nameInput.value = displayName; profileLoaded = true;
+        feedback(profileFeedback, displayName ? `Welcome, ${displayName}! ♡` :
+            "Choose a display name to join the conversation.", Boolean(displayName));
+        refresh();
+    }, () => feedback(profileFeedback, "Couldn't load your guest profile."));
+    listen("baewatch/settings", value => { settings = value || {}; settingsLoaded = true; refresh(); });
+    // Start access-controlled listeners only after the ban status is known.
+    let protectedOff = [];
+    listen("baewatch/bannedUsers/" + next.uid, value => {
+        const wasAllowed = banLoaded && !banned;
+        banned = value === true; banLoaded = true;
+        if (banned) {
+            protectedOff.forEach(off => off()); protectedOff = [];
+            if (presenceRef && connected) remove(presenceRef).catch(console.error);
+            presenceRef = null; presence = {}; members = {};
+            presenceLoaded = membersLoaded = roomsLoaded = false;
+            reservation = null; enterRoom(MAIN);
+        } else if (!wasAllowed) {
+            const before = subscriptions.length;
+            listen("baewatch/rooms", value => { rooms = value || {}; roomsLoaded = true; refresh(); },
+                () => {roomsLoaded = false; refresh();});
+            listen("baewatch/presence", value => {presence = value || {}; presenceLoaded = true; refresh();},
+                () => {presenceLoaded = false; refresh();});
+            listen("baewatch/members", value => {members = value || {}; membersLoaded = true; refresh();},
+                () => {membersLoaded = false; refresh();});
+            protectedOff = subscriptions.slice(before);
+        }
+        refresh();
+    }, () => {banLoaded = false; refresh();});
+}
+async function saveName(event) {
+    event.preventDefault();
+    if (saveButton.disabled) return;
+    const name = nameInput.value.trim();
+    if (!name || name.length > 30) return feedback(profileFeedback, "Use a name of 1–30 characters.");
+    saving = true; updateControls();
+    try {
+        await set(ref(db, "baewatch/profiles/" + user.uid), {displayName: name, updatedAt: serverTimestamp()});
+        feedback(profileFeedback, `Your display name has been saved, ${name}! ♡`, true);
+    } catch (error) {
+        console.error(error); feedback(profileFeedback, "Unable to save your name. Please try again.");
+    } finally { saving = false; refresh(); }
+}
+async function send(event) {
+    event.preventDefault();
+    if (!canSend()) return;
+    const text = input.value.trim();
+    if (!text || text.length > 500) return feedback(chatFeedback, "Enter a message of 1–500 characters.");
+    const id = roomId;
+    sending = true; feedback(chatFeedback); updateControls();
+    try {
+        await set(push(ref(db, "baewatch/messages/" + id)), {
+            userId: user.uid, displayName, text, timestamp: serverTimestamp()
+        });
+        if (roomId === id) { input.value = ""; chat.scrollTop = chat.scrollHeight; }
+    } catch (error) {
+        console.error(error); feedback(chatFeedback, "Message couldn't be sent. Check your room access and connection.");
+    } finally { sending = false; refresh(); if (!input.disabled) input.focus(); }
+}
+$("profile-form").addEventListener("submit", saveName);
+saveButton.addEventListener("click", saveName);
+$("chat-form").addEventListener("submit", send);
+sendButton.addEventListener("click", send);
+input.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(e); }
+});
+returnButton.addEventListener("click", () => switchRoom(MAIN));
+// Custom rooms stay disabled until their separate capacity/moderation rules are built.
+const createForm = $("create-room-form");
+createForm?.addEventListener("submit", e => e.preventDefault());
+createForm?.querySelectorAll("input, select, textarea, button").forEach(el => el.disabled = true);
+if ($("create-room")) $("create-room").textContent = "Custom Rooms Coming Soon";
+nameInput.maxLength = 30; input.maxLength = 500;
+updateControls();
+onAuthStateChanged(auth, async next => {
+    startGuest(next);
+    if (next || signingIn) return;
+    signingIn = true;
+    try { await signInAnonymously(auth); }
+    catch (error) {
+        console.error(error); feedback(profileFeedback, "Unable to connect. Please refresh.");
+    } finally { signingIn = false; }
 });
 
-
-// ==========================================
-// LIVE GUEST PRESENCE
-// ==========================================
-
-function canTrackPresence() {
-
-    return Boolean(
-        currentUser &&
-        connected &&
-        profileLoaded &&
-        banLoaded &&
-        !banned &&
-        displayName
-    );
-
-}
-
-
-// ==========================================
-// Update Online Guest Counter
-// ==========================================
-
-function renderOnlineCount() {
-
-    if (banned) {
-
-        onlineCount.textContent =
-            "Access restricted";
-
-        return;
-
-    }
-
-    if (!connected || !presenceLoaded) {
-
-        onlineCount.textContent =
-            "Connecting...";
-
-        return;
-
-    }
-
-    const guestCount = Object.values(onlineGuests)
-        .filter(connections =>
-            connections &&
-            Object.keys(connections).length > 0
-        ).length;
-
-    onlineCount.textContent =
-        `● ${guestCount} ${guestCount === 1
-            ? "guest"
-            : "guests"} online`;
-
-}
-
-
-// ==========================================
-// Listen for Online Guests
-// ==========================================
-
-function loadPresence() {
-
-    if (presenceUnsubscribe) {
-        return;
-    }
-
-    presenceUnsubscribe = onValue(
-
-        ref(database, "baewatch/presence"),
-
-        snapshot => {
-
-            onlineGuests = snapshot.val() || {};
-
-            presenceLoaded = true;
-
-            renderOnlineCount();
-
-        },
-
-        error => {
-
-            console.error(error);
-
-            presenceLoaded = false;
-
-            onlineCount.textContent =
-                "Guest count unavailable";
-
-        }
-
-    );
-
-}
-
-
-// ==========================================
-// Stop Presence Listener
-// ==========================================
-
-function stopPresenceListener() {
-
-    if (presenceUnsubscribe) {
-
-        presenceUnsubscribe();
-
-        presenceUnsubscribe = null;
-
-    }
-
-    onlineGuests = {};
-
-    presenceLoaded = false;
-
-    renderOnlineCount();
-
-}
-
-
-// ==========================================
-// Remove Current Connection
-// ==========================================
-
-async function clearPresence() {
-
-    const oldRef = presenceRef;
-    const oldDisconnect = presenceDisconnect;
-
-    presenceRef = null;
-    presenceDisconnect = null;
-
-    if (!oldRef) {
-        return;
-    }
-
-    try {
-
-        await remove(oldRef);
-
-        if (oldDisconnect) {
-
-            await oldDisconnect.cancel();
-
-        }
-
-    } catch (error) {
-
-        console.error(
-            "Presence cleanup:",
-            error
-        );
-
-    }
-
-}
-
-
-// ==========================================
-// Register Guest Connection
-// ==========================================
-
-async function registerPresence() {
-
-    if (!canTrackPresence() || presenceRef) {
-        return;
-    }
-
-    const userId = currentUser.uid;
-
-    const connectionRef = push(
-
-        ref(
-            database,
-            `baewatch/presence/${userId}`
-        )
-
-    );
-
-    const disconnectHandler =
-        onDisconnect(connectionRef);
-
-    presenceRef = connectionRef;
-    presenceDisconnect = disconnectHandler;
-
-    try {
-
-        // Register server-side cleanup before
-        // marking this connection as online.
-
-        await disconnectHandler.remove();
-
-        if (
-            !canTrackPresence() ||
-            currentUser.uid !== userId ||
-            presenceRef !== connectionRef
-        ) {
-
-            await disconnectHandler.cancel();
-
-            if (presenceRef === connectionRef) {
-
-                presenceRef = null;
-                presenceDisconnect = null;
-
-            }
-
-            return;
-
-        }
-
-        await set(
-
-            connectionRef,
-
-            {
-                roomId: "main-lounge",
-                connectedAt: serverTimestamp()
-            }
-
-        );
-
-    } catch (error) {
-
-        console.error(
-            "Presence registration:",
-            error
-        );
-
-        if (presenceRef === connectionRef) {
-
-            presenceRef = null;
-            presenceDisconnect = null;
-
-        }
-
-        if (connected) {
-
-            try {
-
-                await remove(connectionRef);
-
-                await disconnectHandler.cancel();
-
-            } catch (cleanupError) {
-
-                console.error(cleanupError);
-
-            }
-
-        }
-
-    }
-
-}
-
-
-// ==========================================
-// Synchronize Guest Presence
-// ==========================================
-
-function syncPresence() {
-
-    if (
-        currentUser &&
-        banLoaded &&
-        !banned
-    ) {
-
-        loadPresence();
-
-    } else {
-
-        stopPresenceListener();
-
-    }
-
-    renderOnlineCount();
-
-    if (!connected) {
-
-        // Firebase handles disconnected records.
-        // A fresh connection ID is used on reconnect.
-
-        presenceRef = null;
-        presenceDisconnect = null;
-
-        return;
-
-    }
-
-    presenceQueue = presenceQueue
-
-        .then(async () => {
-
-            if (!connected) {
-                return;
-            }
-
-            if (canTrackPresence()) {
-
-                await registerPresence();
-
-            } else {
-
-                await clearPresence();
-
-            }
-
-        })
-
-        .catch(error => {
-
-            console.error(
-                "Presence synchronization:",
-                error
-            );
-
-        });
-
-}
-
-// ==========================================
-// END | THE BAE WATCH
-// ==========================================
