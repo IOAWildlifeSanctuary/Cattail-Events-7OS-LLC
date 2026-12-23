@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cattail | Bae Watch Admin</title>
+    <style>
+        :root {
+            --pink: #E96174;
+            --burgundy: #B83250;
+            --border: #92243E;
+            --dark: #7C1D36;
+            --peach: #FFB875;
+            --cream: #FFF5EB;
+            --shadow: 0 6px 12px rgba(80,16,32,.35);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        [hidden] { display: none !important; }
+        body { background: var(--pink); color: #fff; font: 15px/1.5 Arial, Helvetica, sans-serif; min-height: 100vh; }
+        main { max-width: 1150px; margin: auto; padding: 30px 24px 60px; }
+        header { text-align: center; margin-bottom: 28px; }
+        .logo { width: 250px; max-width: 80%; height: auto; margin-bottom: 10px; }
+        h1 { color: #fff; font-size: clamp(28px, 5vw, 38px); margin-bottom: 2px; }
+        h2 { color: var(--peach); font-size: 24px; margin-bottom: 12px; }
+        h3 { font-size: 17px; margin-bottom: 4px; }
+        p { overflow-wrap: anywhere; }
+        button, input, select { font: inherit; }
+        button, .link-button { background: var(--border); color: #fff; border: 2px solid var(--border); border-radius: 6px; padding: 10px 15px; min-height: 44px; cursor: pointer; text-decoration: none; text-align: center; transition: background .2s; }
+        button:hover:not(:disabled), .link-button:hover { background: var(--peach); color: var(--dark); }
+        button:disabled, input:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--peach); outline-offset: 3px; }
+        .primary { background: var(--peach); color: var(--dark); border-color: var(--peach); font-weight: bold; }
+        .primary:hover:not(:disabled) { background: #ffcf9d; }
+        .danger { background: var(--dark); border-color: var(--peach); }
+        .card { background: var(--burgundy); border: 5px solid var(--border); border-radius: 10px; padding: 23px; box-shadow: var(--shadow); min-width: 0; }
+        .login-card { max-width: 440px; margin: 0 auto; }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        label { font-weight: bold; color: var(--peach); }
+        input, select { background: #fff; color: var(--dark); width: 100%; min-height: 44px; padding: 10px 12px; border: 2px solid var(--border); border-radius: 6px; font-size: 16px; }
+        form.stack, .stack { display: flex; flex-direction: column; gap: 13px; }
+        .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 17px; }
+        .session { font-size: 13px; color: var(--cream); }
+        .status { background: var(--dark); color: #fff; padding: 12px 15px; border-radius: 6px; margin: 0 0 18px; overflow-wrap: anywhere; }
+        .status.success { background: var(--cream); color: var(--dark); }
+        .status.error { border: 2px solid var(--peach); }
+        .login-status { margin: 0; }
+        .stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin-bottom: 20px; }
+        .stat { background: var(--burgundy); border: 3px solid var(--border); border-radius: 8px; padding: 16px; box-shadow: var(--shadow); }
+        .stat strong { display: block; color: var(--peach); font-size: 29px; line-height: 1.2; }
+        .stat span { font-size: 13px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 20px; }
+        .wide { grid-column: 1 / -1; }
+        .setting { padding: 12px 0; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .setting button { flex: 0 0 auto; }
+        .subtle { color: var(--cream); font-size: 13px; }
+        .accent { color: var(--peach); }
+        .list { display: flex; flex-direction: column; gap: 10px; }
+        .entry { background: rgba(80,16,32,.16); border: 1px solid var(--border); border-radius: 7px; padding: 14px; min-width: 0; }
+        .entry-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .entry .actions { margin-top: 10px; }
+        .pill { display: inline-flex; color: var(--dark); background: var(--peach); padding: 3px 9px; border-radius: 16px; font-size: 12px; font-weight: bold; }
+        .pill.off { background: var(--dark); color: #fff; border: 1px solid var(--peach); }
+        .scroll { max-height: 580px; overflow-y: auto; padding-right: 3px; }
+        .message-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0; }
+        .uid { font: 11px/1.5 monospace; overflow-wrap: anywhere; color: var(--cream); }
+        .message-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+        .message-head strong { color: var(--peach); }
+        .empty { color: var(--cream); padding: 16px 0; font-style: italic; }
+        .footer-image { width: 300px; max-width: 85%; height: auto; display: block; margin: 30px auto 0; }
+        @media (max-width: 760px) { main { padding: 20px 14px 40px; } .grid { grid-template-columns: 1fr; gap: 16px; } .wide { grid-column: auto; } .stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .card { padding: 18px; } }
+        @media (max-width: 370px) { .setting { align-items: stretch; flex-direction: column; } .setting button { align-self: start; } }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <img class="logo" src="images/logo3.png" alt="Cattail Events">
+            <h1>The Bae Watch Admin</h1>
+            <p>Manage the waters. Keep the conversations welcoming.</p>
+        </header>
+
+        <section id="login-panel" class="card login-card" aria-labelledby="login-title">
+            <h2 id="login-title">Administrator Login</h2>
+            <form id="login-form" class="stack">
+                <p id="login-status" class="status login-status" role="status" aria-live="polite">Connecting to Firebase...</p>
+                <div class="field">
+                    <label for="admin-email">Email</label>
+                    <input id="admin-email" type="email" autocomplete="username" required>
+                </div>
+                <div class="field">
+                    <label for="admin-password">Password</label>
+                    <input id="admin-password" type="password" autocomplete="current-password" required>
+                </div>
+                <button id="login-button" type="submit" class="primary" disabled>Sign In ♡</button>
+                <a class="link-button" href="baewatch.html">Return to The Bae Watch</a>
+            </form>
+        </section>
+
+        <section id="dashboard" hidden aria-label="Administrator dashboard">
+            <div class="toolbar">
+                <div>
+                    <strong id="connection-label">Connecting...</strong>
+                    <p id="session-label" class="session"></p>
+                </div>
+                <div class="actions">
+                    <a class="link-button" href="baewatch.html" target="_blank" rel="noopener">Guest View ↗</a>
+                    <button id="logout-button" type="button">Sign Out</button>
+                </div>
+            </div>
+            <p id="dashboard-status" class="status" role="status" aria-live="polite">Loading event data...</p>
+            <div class="stats" aria-label="Live event summary">
+                <div class="stat"><strong id="stat-online">—</strong><span>Online guests</span></div>
+                <div class="stat"><strong id="stat-in-rooms">—</strong><span>In breakout rooms</span></div>
+                <div class="stat"><strong id="stat-custom">—</strong><span>Custom rooms</span></div>
+                <div class="stat"><strong id="stat-banned">—</strong><span>Blocked accounts</span></div>
+            </div>
+
+            <div class="grid">
+                <section class="card wide">
+                    <h2>Event Controls</h2>
+                    <div id="settings-list"></div>
+                    <form id="limit-form" class="setting">
+                        <div>
+                            <label for="room-limit">Custom room slot limit</label>
+                            <p class="subtle">0–20 slots for new rooms. Lowering this does not delete existing rooms.</p>
+                        </div>
+                        <div class="actions">
+                            <input id="room-limit" type="number" min="0" max="20" step="1" required style="width: 90px" disabled>
+                            <button id="save-limit" type="submit" disabled>Save Limit</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <h2>Breakout Rooms</h2>
+                    <p class="subtle" style="margin-bottom:12px">Close rooms to stop access. Delete custom rooms to remove their messages and free their slots.</p>
+                    <div id="room-list-admin" class="list scroll"></div>
+                </section>
+
+                <section class="card">
+                    <h2>Guests</h2>
+                    <div class="field" style="margin-bottom:12px">
+                        <label for="guest-search">Search guests</label>
+                        <input id="guest-search" type="search" placeholder="Display name or account ID">
+                    </div>
+                    <div id="guest-list-admin" class="list scroll"></div>
+                </section>
+
+                <section class="card wide">
+                    <h2>Moderate Conversations</h2>
+                    <div class="field" style="margin-bottom:12px">
+                        <label for="message-room">Select conversation</label>
+                        <select id="message-room" disabled><option value="main-lounge">The Main Lounge</option></select>
+                    </div>
+                    <div class="actions" style="margin-bottom:12px">
+                        <button id="clear-room" class="danger" type="button" disabled>Clear This Conversation</button>
+                        <span class="subtle">Showing up to 100 newest messages in the selected room.</span>
+                    </div>
+                    <div id="message-list-admin" class="list scroll"></div>
+                </section>
+
+                <section class="card wide">
+                    <h2>Reset Conversations</h2>
+                    <p style="margin-bottom:14px">Delete all Bae Watch chat history and pause chatting for a fresh event. Rooms, guest profiles, bans and The Shell will be preserved.</p>
+                    <button id="clear-all" class="danger" type="button" disabled>Clear All Chat History</button>
+                </section>
+            </div>
+        </section>
+        <img class="footer-image" src="images/footer.png" alt="">
+    </main>
+    <script>
+        window.setTimeout(() => {
+            const status = document.getElementById("login-status");
+            if (status.textContent === "Connecting to Firebase...") {
+                status.textContent = "Still connecting. Check that baewatch-admin.js exists in GitHub, then refresh.";
+            }
+        }, 12000);
+    </script>
+    <script type="module" src="baewatch-admin.js?v=1"></script>
+</body>
+</html>
