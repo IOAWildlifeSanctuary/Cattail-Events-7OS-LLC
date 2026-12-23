@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cattail | Guest Pass Admin</title>
+    <style>
+        :root { --pink:#E96174; --card:#B83250; --dark:#92243E; --peach:#FFB875; --white:#fff; }
+        * { box-sizing:border-box; margin:0; padding:0; }
+        [hidden] { display:none !important; }
+        body { background:var(--pink); color:var(--white); font:15px/1.55 Arial,Helvetica,sans-serif; min-height:100vh; }
+        main { max-width:850px; margin:auto; padding:28px 18px 52px; }
+        header { text-align:center; margin-bottom:25px; }
+        .logo { width:240px; max-width:80%; height:auto; margin-bottom:12px; }
+        h1 { font-size:clamp(27px,5vw,36px); }
+        h2 { color:var(--peach); font-size:24px; margin-bottom:12px; }
+        h3 { color:var(--peach); font-size:16px; }
+        .card { background:var(--card); border:5px solid var(--dark); border-radius:10px; box-shadow:0 6px 12px rgba(80,16,32,.35); padding:23px; margin-bottom:20px; }
+        .login { max-width:440px; margin:auto; }
+        .stack { display:flex; flex-direction:column; gap:12px; }
+        .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+        .spread { justify-content:space-between; }
+        label { color:var(--peach); font-weight:bold; }
+        input { width:100%; min-height:44px; padding:12px; border:2px solid var(--dark); border-radius:6px; color:#7C1D36; background:#fff; font:16px Arial,sans-serif; }
+        button,a.link { min-height:44px; background:var(--dark); color:#fff; border:2px solid var(--dark); border-radius:6px; padding:11px 16px; font:15px Arial,sans-serif; text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; text-align:center; }
+        button:disabled { opacity:.55; cursor:not-allowed; }
+        button:hover:not(:disabled),a.link:hover { background:var(--peach); color:#7C1D36; }
+        button.primary { background:var(--peach); color:#7C1D36; font-weight:bold; border-color:var(--peach); }
+        button.danger { border:2px solid var(--peach); background:#7C1D36; }
+        :focus-visible { outline:3px solid var(--peach); outline-offset:3px; }
+        .status { background:#7C1D36; padding:12px; border-radius:6px; margin:0 0 16px; overflow-wrap:anywhere; }
+        .success { background:#FFF5EB; color:#7C1D36; }
+        .subtle { font-size:13px; color:#FFF5EB; }
+        .pill { color:#7C1D36; background:var(--peach); font-weight:bold; border-radius:18px; padding:5px 11px; font-size:13px; }
+        .pass-box { border:2px solid var(--peach); border-radius:8px; padding:15px; margin-top:15px; }
+        #generated-code { font:16px/1.45 monospace; resize:none; background:#fff; border-radius:6px; border:2px solid var(--dark); color:#7C1D36; width:100%; padding:12px; overflow-wrap:anywhere; min-height:64px; }
+        .guest { border:1px solid var(--dark); border-radius:7px; padding:12px; margin:8px 0; overflow-wrap:anywhere; background:#A92D49; }
+        .uid { font:12px/1.5 monospace; color:#fff; overflow-wrap:anywhere; }
+        .scroll { max-height:440px; overflow:auto; }
+        .footer { display:block; width:300px; max-width:90%; margin:20px auto 0; }
+        @media(max-width:500px) { main { padding:20px 12px; } .card { padding:17px; } .row button,.row a.link { flex:1 1 auto; } }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <img src="images/logo3.png" class="logo" alt="Cattail Events">
+        <h1>Guest Pass Admin ♡</h1>
+        <p>Choose who can join the interactive waters.</p>
+    </header>
+
+    <section id="login" class="card login">
+        <h2>Administrator Login</h2>
+        <form id="login-form" class="stack">
+            <p id="login-status" class="status" role="status">Connecting to Firebase...</p>
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="username" required>
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" required>
+            <button id="sign-in" type="submit" class="primary" disabled>Sign In ♡</button>
+            <a class="link" href="baewatch-admin.html">Back to Bae Watch Admin</a>
+        </form>
+    </section>
+
+    <section id="dashboard" hidden>
+        <div class="row spread" style="margin-bottom:15px">
+            <strong id="connection">Connecting...</strong>
+            <div class="row">
+                <a class="link" href="baewatch-admin.html">Bae Watch Admin</a>
+                <button id="sign-out" type="button">Sign Out</button>
+            </div>
+        </div>
+        <p id="result" class="status" role="status" aria-live="polite">Loading access settings...</p>
+
+        <section class="card">
+            <div class="row spread">
+                <h2>Guest Pass Requirement</h2>
+                <span id="mode" class="pill">Loading...</span>
+            </div>
+            <p id="mode-description" style="margin-bottom:14px"></p>
+            <div class="row">
+                <button id="toggle" class="primary" type="button" disabled>Require Guest Pass</button>
+                <button id="generate" type="button" disabled>Generate New Code</button>
+            </div>
+
+            <div id="fresh-code" class="pass-box stack" hidden>
+                <label for="generated-code">New event access code</label>
+                <textarea id="generated-code" readonly rows="2" aria-label="Generated event access code"></textarea>
+                <button id="copy" class="primary" type="button">Copy Guest Code</button>
+                <p class="subtle">Share this code privately with invited guests. The readable code is displayed only in this browser until you leave or sign out. Save it securely if you need to share it later.</p>
+            </div>
+            <p class="subtle" style="margin-top:12px">Generating a new code invalidates prior passes. Disabling the requirement opens interactive access to authenticated guests; re-enabling the same code restores its existing passes.</p>
+        </section>
+
+        <section class="card">
+            <h2>Current Event Passes</h2>
+            <p id="guest-count" style="margin-bottom:10px">Loading guest passes...</p>
+            <div id="guests" class="scroll"></div>
+            <p class="subtle">Revoking a pass blocks that Firebase account for this code. Restore it to let that guest enter again. A new anonymous account may still redeem a shared code.</p>
+        </section>
+    </section>
+    <img src="images/footer.png" class="footer" alt="">
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, setPersistence, browserSessionPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
+    authDomain: "cattail-events-by-7-of-summers.firebaseapp.com",
+    databaseURL: "https://cattail-events-by-7-of-summers-default-rtdb.firebaseio.com",
+    projectId: "cattail-events-by-7-of-summers",
+    storageBucket: "cattail-events-by-7-of-summers.firebasestorage.app",
+    messagingSenderId: "429798304094",
+    appId: "1:429798304094:web:3b4774cf4eb99643bc87cf",
+    measurementId: "G-0YBBVS0RGG"
+};
+const ADMIN_UID = "P7fL7YRtZZccVfXiQRvzKtNfso23";
+// Reuse the same named admin app as the Bae Watch admin dashboard.
+const app = initializeApp(firebaseConfig, "cattail-bae-admin");
+const auth = getAuth(app), db = getDatabase(app);
+const $ = id => document.getElementById(id);
+const element = (tag,text,cls="") => { const e=document.createElement(tag); e.textContent=text; if(cls)e.className=cls; return e; };
+
+let admin=null, connected=false, loaded=false, failed=false,busy=false, authBusy=false, authReady=false;
+let state={}, profiles={}, subscriptions=[], generation=0, loginError="", ownCodeVersion=null;
+const ready=()=>Boolean(admin?.uid===ADMIN_UID && connected && loaded && !failed);
+const canWrite=()=>ready()&&!busy;
+const version=()=>state.status?.version;
+const validConfig=()=>typeof version()==="string" && /^[a-f0-9]{32}$/.test(version()) &&
+    typeof state.private?.digest==="string" && /^[a-f0-9]{64}$/.test(state.private.digest);
+const enabled=()=>state.status?.enabled===true;
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+const randomHex=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
+async function makeVerifier(code) {
+    return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code))));
+}
+function status(text,success=false) {
+    $("result").textContent=text; $("result").className="status"+(success?" success":"");
+}
+function clearCode() {
+    ownCodeVersion=null; $("generated-code").value=""; $("fresh-code").hidden=true;
+}
+function loginControls() {
+    $("sign-in").disabled=!authReady||authBusy;
+    $("sign-in").textContent=authBusy?"Signing In...":"Sign In ♡";
+    $("email").disabled=$("password").disabled=authBusy;
+}
+function addButton(parent,label,fn,danger=false) {
+    const b=element("button",label,danger?"danger":"");
+    b.type="button"; b.disabled=!canWrite(); b.addEventListener("click",fn); parent.append(b);
+}
+function render() {
+    if (!admin) return;
+    $("connection").textContent=!connected?"● Offline — controls paused":failed?"● Access error":!loaded?"● Loading...":"● Connected";
+    const active=enabled(),configured=validConfig(),v=version();
+    $("mode").textContent=!loaded?"Loading...":active?"Pass required":"Open access";
+    $("mode-description").textContent=active
+        ? "Shell and Bae Watch require a valid event pass. Your administrator account is exempt."
+        : "Any authenticated guest can use Shell and Bae Watch. Generate a code before requiring passes.";
+    $("generate").disabled=!canWrite();
+    $("toggle").disabled=!canWrite()||(!active&&!configured);
+    $("toggle").textContent=active?"Disable Guest Pass Requirement":"Require Guest Pass";
+    if (ownCodeVersion && loaded && !busy && ownCodeVersion!==v) clearCode();
+    $("copy").disabled=!ownCodeVersion;
+    const grants=state.grants||{},revoked=state.revoked||{};
+    const valid=Object.keys(grants).filter(uid=>validConfig()&&grants[uid]?.version===v&&grants[uid]?.proof===state.private?.digest&&revoked[uid]!==v);
+    const blocked=Object.keys(revoked).filter(uid=>validConfig()&&revoked[uid]===v);
+    $("guest-count").textContent=valid.length+" admitted · "+blocked.length+" revoked for this code";
+    const list=$("guests");list.replaceChildren();
+    for (const uid of [...new Set([...valid,...blocked])]) {
+        if (uid===ADMIN_UID) continue;
+        const isBlocked=blocked.includes(uid), item=element("div","","guest");
+        item.append(element("h3",profiles[uid]?.displayName||"Guest"),element("p",uid,"uid"),element("p",isBlocked?"Pass revoked":"Admitted","subtle"));
+        addButton(item,isBlocked?"Restore Access":"Revoke Pass",()=>{
+            if(!canWrite()||version()!==v) return;
+            if(!confirm((isBlocked?"Allow this guest to enter the code again?":"Revoke this guest's pass for the current code?"))) return;
+            perform(isBlocked?"Guest restored":"Pass revoked",async()=>{
+                const patch=isBlocked
+                    ? {["eventAccess/revoked/"+uid]:null}
+                    : {["eventAccess/revoked/"+uid]:v,["eventAccess/grants/"+uid]:null};
+                // A revoked guest's old seat is freed by removing presence.
+                if(!isBlocked&&enabled())patch["baewatch/presence/"+uid]=null;
+                await update(ref(db),patch);
+            });
+        },!isBlocked);
+        list.append(item);
+    }
+    if(!list.children.length)list.append(element("p","No passes have been redeemed for this code.","subtle"));
+}
+async function perform(label,work) {
+    if(!canWrite())return;
+    const g=generation;busy=true;status("Saving...");render();
+    try { await work(g); if(g===generation)status(label+" ♡",true); }
+    catch(error){console.error("Guest Pass admin:",error?.code||"action error");if(g===generation)status("Unable to complete the action. Check your connection and published Firebase rules.");}
+    finally{if(g===generation){busy=false;render();}}
+}
+function stop() {
+    generation++;subscriptions.splice(0).forEach(off=>off());admin=null;connected=false;loaded=false;failed=false;busy=false;state={};profiles={};
+    clearCode();$("guests").replaceChildren();$("dashboard").hidden=true;$("login").hidden=false;
+}
+function start(user) {
+    stop();admin=user;$("login").hidden=true;$("dashboard").hidden=false;status("Loading access settings...");
+    const g=generation;
+    subscriptions.push(onValue(ref(db,".info/connected"),snapshot=>{
+        if(g!==generation)return;connected=snapshot.val()===true;
+        if(ready()&&$("result").textContent==="Loading access settings...")status("Dashboard ready. ♡",true);
+        render();
+    }));
+    subscriptions.push(onValue(ref(db,"eventAccess"),snapshot=>{
+        if(g!==generation)return;state=snapshot.val()||{};loaded=true;
+        if(ready()&&$("result").textContent==="Loading access settings...")status("Dashboard ready. ♡",true);
+        render();
+    },error=>{
+        if(g!==generation)return;failed=true;console.error("Pass admin listener:",error?.code||"permission error");
+        status("Unable to read access settings. Check the Phase 5C rules and administrator account.");render();
+    }));
+    subscriptions.push(onValue(ref(db,"baewatch/profiles"),snapshot=>{
+        if(g!==generation)return;profiles=snapshot.val()||{};render();
+    },()=>{}));
+    render();
+}
+$("generate").addEventListener("click",()=>{
+    if(!canWrite())return;
+    if(validConfig()&&!confirm("Generate a new code and invalidate every existing pass? Guests will need the new code."))return;
+    perform("New code generated",async g=>{
+        // A fresh 128-bit pass is generated locally; only SHA-256 verifier goes to Firebase.
+        const code=randomHex().toUpperCase();
+        const nextVersion=randomHex();
+        const proof=await makeVerifier(code);
+        if(g!==generation||!admin||!connected)throw new Error("session changed");
+        await update(ref(db,"eventAccess"),{
+            status:{enabled:enabled(),version:nextVersion},
+            private:{digest:proof},
+            grants:null,revoked:null
+        });
+        if(g===generation) {
+            ownCodeVersion=nextVersion;
+            $("generated-code").value=code.match(/.{4}/g).join("-");
+            $("fresh-code").hidden=false;
+        }
+    });
+});
+$("toggle").addEventListener("click",()=>{
+    if(!canWrite()||(!enabled()&&!validConfig()))return;
+    const requirePass=!enabled();
+    if(!confirm(requirePass?"Require the current guest code for both interactive pages? Unadmitted guests will need the code.":"Open both interactive pages to all authenticated guests?"))return;
+    perform(requirePass?"Guest passes required":"Guest pass requirement disabled",()=>update(ref(db,"eventAccess/status"),{enabled:requirePass}));
+});
+$("copy").addEventListener("click",async()=>{
+    const field=$("generated-code");
+    if(!ownCodeVersion||!field.value)return;
+    try{await navigator.clipboard.writeText(field.value);status("Code copied. Share it privately. ♡",true);}
+    catch{field.select();status("Select and copy the code manually.");}
+});
+$("login-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(!authReady||authBusy)return;
+    authBusy=true;loginError="";$("login-status").textContent="Signing in...";loginControls();
+    try{const result=await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);
+        if(result.user.uid!==ADMIN_UID){loginError="This account is not an administrator.";await signOut(auth);}
+    }catch(error){console.error("Admin sign-in:",error?.code||"sign-in error");loginError="Unable to sign in. Check your email and password."; $("login-status").textContent=loginError;}
+    finally{$("password").value="";authBusy=false;loginControls();}
+});
+$("sign-out").addEventListener("click",async()=>{try{loginError="";await signOut(auth);}catch{status("Couldn't sign out. Try again.");}});
+(async()=>{
+    try{
+        await setPersistence(auth,browserSessionPersistence);authReady=true;loginControls();
+        onAuthStateChanged(auth,async user=>{
+            if(user?.uid===ADMIN_UID){loginError="";start(user);}
+            else{
+                stop();
+                if(user){loginError="This account is not an administrator.";try{await signOut(auth);}catch{}}
+                $("login-status").textContent=loginError||"Use the same email and password as your Shell administrator.";
+            }
+        },()=>{stop();$("login-status").textContent="Authentication failed. Refresh to retry.";});
+    }catch(error){console.error("Admin setup:",error?.code||"setup error");$("login-status").textContent="Unable to initialize Firebase. Refresh to retry.";}
+})();
+</script>
+</body>
+</html>
