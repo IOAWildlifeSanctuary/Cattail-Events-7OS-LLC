@@ -1,4 +1,4 @@
-// CATTAIL EVENTS | THE BAE WATCH — permanent breakout rooms
+// CATTAIL EVENTS | THE BAE WATCH — permanent and custom breakout rooms
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getDatabase, ref, onValue, push, set, query, orderByChild, limitToLast,
@@ -22,7 +22,8 @@ const db = getDatabase(app);
 const $ = id => document.getElementById(id);
 const MAIN = "main-lounge";
 const ROOM_IDS = ["shallows", "deep-end", "cove", "lagoon"];
-const SLOTS = ["s1", "s2", "s3", "s4", "s5", "s6"];
+const SLOTS = Array.from({length: 10}, (_, i) => "s" + (i + 1));
+const CUSTOM_IDS = Array.from({length: 20}, (_, i) => "custom-" + String(i + 1).padStart(2, "0"));
 const ICONS = { shallows: "🌊", "deep-end": "🐚", cove: "🌴", lagoon: "♡" };
 
 const nameInput = $("display-name");
@@ -33,6 +34,12 @@ const chat = $("chat-messages");
 const roomList = $("room-list");
 const returnButton = $("return-lounge");
 const notice = document.querySelector(".setup-notice");
+const createForm = $("create-room-form");
+const createButton = $("create-room");
+const roomNameInput = $("room-name") || createForm?.querySelector("input[type=text]");
+const roomDescriptionInput = $("room-description") || createForm?.querySelector("textarea") || createForm?.querySelectorAll("input[type=text]")[1];
+const roomSizeInput = $("room-size") || createForm?.querySelector("select");
+const customFormReady = Boolean(createForm && createButton && roomNameInput && roomDescriptionInput && roomSizeInput);
 
 const style = document.createElement("style");
 
@@ -148,6 +155,7 @@ function feedbackAfter(element) {
 const profileFeedback = feedbackAfter($("profile-form"));
 const chatFeedback = feedbackAfter($("chat-form"));
 const roomFeedback = feedbackAfter(roomList);
+const createFeedback = feedbackAfter(createForm || roomList);
 function feedback(el, message = "", success = false) {
     el.textContent = message;
     el.hidden = !message;
@@ -158,7 +166,7 @@ let user = null, displayName = "", connected = false, banned = false;
 let profileLoaded = false, banLoaded = false, settingsLoaded = false;
 let roomsLoaded = false, presenceLoaded = false, membersLoaded = false;
 let settings = {}, rooms = {}, presence = {}, members = {};
-let saving = false, sending = false, switching = false, signingIn = false;
+let saving = false, sending = false, switching = false, signingIn = false, creating = false;
 let roomId = MAIN, reservation = null, presenceRef = null, presencePending = false;
 let subscriptions = [], messageUnsubscribe = null, messageRoom = null;
 let generation = 0, connectionGeneration = 0;
@@ -171,29 +179,63 @@ function seatActive(seat) {
         typeof seat.connectionId === "string" &&
         presence[seat.uid]?.[seat.connectionId]);
 }
+function roomCapacity(id) {
+    const room = rooms[id];
+    if (!room || !Number.isInteger(room.capacity)) return 0;
+    if (ROOM_IDS.includes(id)) return room.capacity === 6 ? 6 : 0;
+    if (CUSTOM_IDS.includes(id) && room.permanent === false &&
+        room.capacity >= 2 && room.capacity <= 10) return room.capacity;
+    return 0;
+}
+function slotsFor(id) {
+    return SLOTS.slice(0, roomCapacity(id));
+}
 function activeSeats(id) {
-    return SLOTS.map(slot => members[id]?.[slot]).filter(seatActive);
+    return slotsFor(id).map(slot => members[id]?.[slot]).filter(seatActive);
+}
+function availableCustomIds() {
+    const count = Number.isInteger(settings.maxCustomRooms)
+        ? Math.max(0, Math.min(20, settings.maxCustomRooms)) : 0;
+    return CUSTOM_IDS.slice(0, count).filter(id => !rooms[id] && !members[id]);
+}
+function myCustomRoom() {
+    return CUSTOM_IDS.find(id => rooms[id]?.createdBy === user?.uid && rooms[id]?.permanent === false);
+}
+function canCreateRoom() {
+    return Boolean(customFormReady && canJoin() && settingsLoaded && roomsLoaded &&
+        settings.roomCreationEnabled === true && settings.breakoutRoomsEnabled === true &&
+        !myCustomRoom() && availableCustomIds().length);
+}
+function updateCreateControls() {
+    if (!customFormReady) return;
+    const allowed = canCreateRoom();
+    for (const field of [roomNameInput, roomDescriptionInput, roomSizeInput, createButton]) field.disabled = !allowed;
+    const mine = myCustomRoom();
+    createButton.textContent = creating ? "Creating..." :
+        mine ? "You already have a room" :
+        settingsLoaded && (settings.roomCreationEnabled !== true || settings.breakoutRoomsEnabled !== true) ?
+            "Room Creation Closed" :
+        settingsLoaded && roomsLoaded && !availableCustomIds().length ? "Room Limit Reached" : "Create Breakout Room ♡";
 }
 function sameSeat(seat, mine) {
     return seat?.uid === mine?.uid && seat?.connectionId === mine?.connectionId;
 }
 function breakoutOpen(id) {
-    return ROOM_IDS.includes(id) && settingsLoaded && roomsLoaded &&
-        settings.breakoutRoomsEnabled === true && rooms[id]?.active === true &&
-        rooms[id]?.capacity === 6;
+    return roomCapacity(id) > 0 && settingsLoaded && roomsLoaded &&
+        settings.breakoutRoomsEnabled === true && rooms[id]?.active === true;
 }
 function roomAccess() {
     if (!roomsLoaded || !settingsLoaded || !banLoaded || banned) return false;
     if (roomId === MAIN) return rooms[MAIN]?.active === true;
-    return breakoutOpen(roomId) && Boolean(reservation && seatActive(members[roomId]?.[reservation.slot]) &&
+    return breakoutOpen(roomId) && Boolean(reservation && slotsFor(roomId).includes(reservation.slot) && seatActive(members[roomId]?.[reservation.slot]) &&
         sameSeat(members[roomId]?.[reservation.slot], reservation));
 }
 function canSend() {
-    return eligible() && roomAccess() && settings.chatEnabled === true && !sending && !switching;
+    return eligible() && roomAccess() && settings.chatEnabled === true && !sending && !switching && !creating;
 }
 function canJoin() {
     return eligible() && presenceRef && presenceLoaded && membersLoaded &&
-        Boolean(presence[user.uid]?.[presenceRef.key]) && !switching && !sending;
+        Boolean(presence[user.uid]?.[presenceRef.key]) && !switching && !sending && !creating;
 }
 function updateControls() {
     nameInput.disabled = !user || !connected || !profileLoaded || !banLoaded || banned || saving;
@@ -207,7 +249,7 @@ function updateControls() {
         !connected ? "Connecting to The Bae Watch..." :
         !displayName ? "Save your display name to start chatting." :
         !roomAccess() || settings.chatEnabled !== true ? "Chat is currently unavailable." : "Type a message...";
-    returnButton.disabled = roomId === MAIN || switching || !connected || sending;
+    returnButton.disabled = roomId === MAIN || switching || !connected || sending || creating;
     if (notice) notice.textContent = banned ? "Your chat access is restricted." :
         !connected ? "Connecting to The Bae Watch..." :
         !profileLoaded || !banLoaded || !settingsLoaded || !roomsLoaded ? "Loading The Bae Watch..." :
@@ -219,33 +261,35 @@ function updateControls() {
     $("online-count").textContent = banned ? "Access restricted" :
         !connected || !presenceLoaded ? "Connecting..." :
         roomId === MAIN ? `● ${total} ${total === 1 ? "guest" : "guests"} online` :
-        `${here}/6 in this room · ${total} online`;
+        `${here}/${roomCapacity(roomId)} in this room · ${total} online`;
     renderRooms();
+    updateCreateControls();
 }
 function renderRooms() {
     roomList.replaceChildren();
-    for (const id of ROOM_IDS) {
+    for (const id of [...ROOM_IDS, ...CUSTOM_IDS]) {
         const room = rooms[id];
-        if (!room) continue;
+        const maxGuests = roomCapacity(id);
+        if (!room || !maxGuests) continue;
         const count = activeSeats(id).length;
         const alreadyIn = activeSeats(id).some(seat => seat.uid === user?.uid);
         const card = document.createElement("div");
         card.className = "breakout-room" + (roomId === id ? " active" : "");
         card.dataset.roomId = id;
         const icon = document.createElement("span");
-        icon.className = "room-icon"; icon.textContent = ICONS[id];
+        icon.className = "room-icon"; icon.textContent = ICONS[id] || "♡";
         const info = document.createElement("div");
         info.className = "room-info";
         const title = document.createElement("h3"); title.textContent = room.name;
         const desc = document.createElement("p"); desc.className = "room-description"; desc.textContent = room.description;
         const capacity = document.createElement("p"); capacity.className = "room-capacity";
-        capacity.textContent = membersLoaded && presenceLoaded ? `${count} / 6 guests` : "Loading occupancy...";
+        capacity.textContent = membersLoaded && presenceLoaded ? `${count} / ${maxGuests} guests` : "Loading occupancy...";
         info.append(title, desc, capacity);
         const button = document.createElement("button");
         button.type = "button"; button.className = "action-button join-button"; button.dataset.roomId = id;
         button.textContent = roomId === id ? "Joined" : !breakoutOpen(id) ? "Closed" :
-            alreadyIn ? "Joined in another tab" : count >= 6 ? "Room Full" : "Join ♡";
-        button.disabled = !canJoin() || !breakoutOpen(id) || roomId === id || alreadyIn || count >= 6;
+            alreadyIn ? "Joined in another tab" : count >= maxGuests ? "Room Full" : "Join ♡";
+        button.disabled = !canJoin() || !breakoutOpen(id) || roomId === id || alreadyIn || count >= maxGuests;
         button.addEventListener("click", () => switchRoom(id));
         card.append(icon, info, button); roomList.appendChild(card);
     }
@@ -317,7 +361,7 @@ async function releaseSeat(seat) {
         existing => sameSeat(existing, seat) ? null : undefined, {applyLocally: false});
 }
 async function switchRoom(id) {
-    if (id === roomId || switching || sending || !connected) return;
+    if (id === roomId || switching || sending || creating || !connected) return;
     if (id !== MAIN && (!canJoin() || !breakoutOpen(id))) return;
     switching = true;
     feedback(roomFeedback);
@@ -337,8 +381,8 @@ async function switchRoom(id) {
             feedback(roomFeedback, "This account is already in that room in another tab.");
             return;
         }
-        for (const slot of SLOTS) {
-            if (!validSession() || !breakoutOpen(id)) break;
+        for (const slot of slotsFor(id)) {
+            if (!validSession() || !breakoutOpen(id) || !slotsFor(id).includes(slot)) break;
             if (seatActive(members[id]?.[slot])) continue;
             const claim = {uid, connectionId};
             let result;
@@ -436,7 +480,8 @@ function startGuest(next) {
     profileLoaded = banLoaded = settingsLoaded = roomsLoaded = presenceLoaded = membersLoaded = false;
     settings = {}; rooms = {}; presence = {}; members = {};
     presenceRef = null; presencePending = false; reservation = null;
-    switching = saving = sending = false;
+    switching = saving = sending = creating = false;
+    feedback(createFeedback);
     roomId = MAIN; nameInput.value = ""; input.value = "";
     emptyChat("Connecting to The Bae Watch...");
     updateControls();
@@ -518,11 +563,88 @@ input.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(e); }
 });
 returnButton.addEventListener("click", () => switchRoom(MAIN));
-// Custom rooms stay disabled until their separate capacity/moderation rules are built.
-const createForm = $("create-room-form");
-createForm?.addEventListener("submit", e => e.preventDefault());
-createForm?.querySelectorAll("input, select, textarea, button").forEach(el => el.disabled = true);
-if ($("create-room")) $("create-room").textContent = "Custom Rooms Coming Soon";
+// Guest-created rooms use a fixed pool of 20 IDs. The server enforces one
+// room per account, the configured room limit, and capacity on seat claims.
+async function createRoom(event) {
+    event.preventDefault();
+    if (!canCreateRoom()) return;
+    const name = roomNameInput.value.trim();
+    const description = roomDescriptionInput.value.trim();
+    const capacity = Number(roomSizeInput.value);
+    if (!name || name.length > 40 || !description || description.length > 150 ||
+        !Number.isInteger(capacity) || capacity < 2 || capacity > 10) {
+        feedback(createFeedback, "Enter a name (1–40 characters), topic (1–150 characters), and 2–10 guests.");
+        return;
+    }
+    creating = true;
+    feedback(createFeedback);
+    updateControls();
+    const g = generation, cg = connectionGeneration, uid = user.uid;
+    const validSession = () => generation === g && connectionGeneration === cg && connected && eligible();
+    const record = {name, description, capacity, permanent: false, createdBy: uid, active: true};
+    let createdId = null;
+    try {
+        for (const id of availableCustomIds()) {
+            if (!validSession() || settings.roomCreationEnabled !== true ||
+                settings.breakoutRoomsEnabled !== true || myCustomRoom()) break;
+            try {
+                const result = await runTransaction(ref(db, "baewatch/rooms/" + id),
+                    existing => existing === null ? record : undefined, {applyLocally: false});
+                if (result.committed) {
+                    createdId = id;
+                    break;
+                }
+            } catch (error) {
+                // Rules may reject a concurrent creation, a stale slot, or a closed event.
+                console.warn("Room creation:", error.code || error.message);
+            }
+        }
+        if (generation !== g) return;
+        if (!createdId) {
+            const mine = myCustomRoom();
+            feedback(createFeedback, mine ? "You already created a breakout room. Join it from the room list." :
+                "Unable to create a room. Room creation may be closed or the limit reached.");
+            return;
+        }
+        // An acknowledgement means creation succeeded, even if auto-joining fails.
+        if (validSession()) {
+            // Keep the acknowledged data until the server-backed room listener catches up.
+            if (!rooms[createdId]) rooms = {...rooms, [createdId]: record};
+            createForm.reset();
+            roomSizeInput.value = "6";
+            feedback(createFeedback, `Your room "${name}" was created! ♡`, true);
+        }
+    } catch (error) {
+        console.error("Create room:", error);
+        if (generation === g) feedback(createFeedback, "Unable to create your room. Please try again.");
+    } finally {
+        if (generation === g) {
+            creating = false;
+            refresh();
+        }
+    }
+    if (createdId && validSession() && breakoutOpen(createdId)) {
+        await switchRoom(createdId);
+        if (roomId !== createdId) feedback(createFeedback,
+            `Your room "${name}" was created. Select Join from the room list to enter it.`, true);
+    }
+}
+if (customFormReady) {
+roomNameInput.maxLength = 40;
+roomDescriptionInput.maxLength = 150;
+roomSizeInput.replaceChildren();
+for (let n = 2; n <= 10; n++) {
+    const option = document.createElement("option");
+    option.value = String(n);
+    option.textContent = `${n} guests`;
+    roomSizeInput.appendChild(option);
+}
+roomSizeInput.value = "6";
+createForm.addEventListener("submit", createRoom);
+createButton.addEventListener("click", createRoom);
+} else {
+    console.warn("Bae Watch: custom-room form fields not found; chat and joining remain available.");
+}
 nameInput.maxLength = 30; input.maxLength = 500;
 updateControls();
 onAuthStateChanged(auth, async next => {
@@ -534,4 +656,3 @@ onAuthStateChanged(auth, async next => {
         console.error(error); feedback(profileFeedback, "Unable to connect. Please refresh.");
     } finally { signingIn = false; }
 });
-
