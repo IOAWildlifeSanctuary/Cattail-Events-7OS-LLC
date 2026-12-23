@@ -601,7 +601,11 @@
     </main>
  <!-- Firebase Integration -->
 
-  <script type="module" src="shell.js?v=phase5b-1"></script>
+<script type="module">
+    import { startGuestPass } from "./guest-pass.js?v=1";
+
+    startGuestPass(() => import("./shell.js?v=phase5b-1"));
+</script>
 
 </body>
 </html>
