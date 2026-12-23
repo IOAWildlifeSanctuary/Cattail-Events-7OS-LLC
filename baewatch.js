@@ -528,6 +528,18 @@ function stopListeners() {
 
 }
 
+function stopMessages() {
+
+    if (messagesUnsubscribe) {
+
+        messagesUnsubscribe();
+
+        messagesUnsubscribe = null;
+
+    }
+
+}
+
 
 
 // ==========================================
