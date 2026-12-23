@@ -1,4 +1,3 @@
-
 // ==========================================
 // CATTAIL EVENTS | THE SHELL
 // ==========================================
@@ -19,7 +18,7 @@ import {
     onValue,
     runTransaction,
     push,
-    set,
+    update,
     serverTimestamp
 }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
@@ -66,6 +65,61 @@ let listenersStarted = false;
 
 let connected = false;
 let requestPending = false;
+
+// Phase 5B | One request per minute, enforced by Firebase.
+const REQUEST_COOLDOWN_MS = 60000;
+let requestRateLoaded = false;
+let lastRequestAt = null;
+let serverOffset = 0;
+let requestRateOff = null;
+let requestRateUid = null;
+let requestGeneration = 0;
+
+function requestWaitMs() {
+    return lastRequestAt === null ? 0 :
+        Math.max(0, lastRequestAt + REQUEST_COOLDOWN_MS - (Date.now() + serverOffset));
+}
+
+// The rules use the same lowercase and escaping operations. Two separate
+// keys keep title and artist within Firebase's key size limit.
+function requestKey(text) {
+    return "k_" + text.toLowerCase()
+        .replaceAll("%", "%25")
+        .replaceAll(".", "%2E")
+        .replaceAll("#", "%23")
+        .replaceAll("$", "%24")
+        .replaceAll("[", "%5B")
+        .replaceAll("]", "%5D")
+        .replaceAll("/", "%2F");
+}
+
+function watchRequestRate(user) {
+    const uid = user?.uid || null;
+    if (uid === requestRateUid) return;
+    requestRateOff?.();
+    requestRateOff = null;
+    requestRateUid = uid;
+    requestGeneration++;
+    requestRateLoaded = false;
+    lastRequestAt = null;
+    requestPending = false;
+    requestFeedback.hidden = true;
+    if (!uid) return;
+    const g = requestGeneration;
+    requestRateOff = onValue(ref(database, "shell/requestRate/" + uid), snapshot => {
+        if (g !== requestGeneration) return;
+        const rate = snapshot.val();
+        lastRequestAt = Number.isFinite(rate?.timestamp) ? rate.timestamp : null;
+        requestRateLoaded = true;
+        updateRequestControls();
+    }, error => {
+        if (g !== requestGeneration) return;
+        console.error("Request cooldown:", error);
+        requestRateLoaded = false;
+        showRequestMessage("Unable to check your request limit. Refresh or contact the host.");
+        updateRequestControls();
+    });
+}
 
 const pendingVotes = new Set();
 
@@ -269,16 +323,31 @@ function canVote() {
 }
 
 
+function canTypeRequest() {
+    return Boolean(currentUser && connected && settingsLoaded &&
+        requestsEnabled && !requestPending);
+}
+
 function canRequest() {
+    return canTypeRequest() && requestRateLoaded && requestWaitMs() === 0;
+}
 
-    return Boolean(
-        currentUser &&
-        connected &&
-        settingsLoaded &&
-        requestsEnabled &&
-        !requestPending
-    );
-
+// Keep the inputs available while cooling down; never redraw the playlist
+// merely to update a countdown.
+function updateRequestControls() {
+    const remaining = Math.ceil(requestWaitMs() / 1000);
+    const description = settingsLoaded && !requestsEnabled
+        ? "Song requests are temporarily closed. Check back soon!"
+        : "One request per minute. Give your favorite song a chance to be heard! ♡";
+    const label = settingsLoaded && !requestsEnabled ? "🔒 Requests Closed" :
+        requestPending ? "Submitting Request..." :
+        !requestRateLoaded ? "Checking..." :
+        remaining > 0 ? `Wait ${remaining}s ♡` : "Submit Request ♡";
+    if (requestDescription.textContent !== description) requestDescription.textContent = description;
+    if (submitButton.textContent !== label) submitButton.textContent = label;
+    titleInput.disabled = !canTypeRequest();
+    artistInput.disabled = !canTypeRequest();
+    submitButton.disabled = !canRequest();
 }
 
 
@@ -301,38 +370,7 @@ function updateGuestControls() {
     }
 
 
-    if (settingsLoaded && !requestsEnabled) {
-
-        requestDescription.textContent =
-            "Song requests are temporarily closed. Check back soon!";
-
-        submitButton.textContent =
-            "🔒 Requests Closed";
-
-    } else if (requestPending) {
-
-        requestDescription.textContent =
-            "Don't see your favorite song? Add something to the vibe!";
-
-        submitButton.textContent =
-            "Submitting Request...";
-
-    } else {
-
-        requestDescription.textContent =
-            "Don't see your favorite song? Add something to the vibe!";
-
-        submitButton.textContent =
-            "Submit Request ♡";
-
-    }
-
-
-    titleInput.disabled = !canRequest();
-
-    artistInput.disabled = !canRequest();
-
-    submitButton.disabled = !canRequest();
+    updateRequestControls();
 
     updateConnectionStatus();
 
@@ -359,6 +397,7 @@ onAuthStateChanged(auth, async user => {
     if (user) {
 
         currentUser = user;
+        watchRequestRate(user);
 
         if (!listenersStarted) {
 
@@ -377,6 +416,7 @@ onAuthStateChanged(auth, async user => {
     } else {
 
         currentUser = null;
+        watchRequestRate(null);
 
         updateGuestControls();
 
@@ -411,6 +451,12 @@ onAuthStateChanged(auth, async user => {
 // ==========================================
 
 function loadConnection() {
+
+    onValue(ref(database, ".info/serverTimeOffset"), snapshot => {
+        const value = snapshot.val();
+        serverOffset = Number.isFinite(value) ? value : 0;
+        updateRequestControls();
+    });
 
     onValue(
 
@@ -879,109 +925,71 @@ async function toggleVote(songId) {
 // ==========================================
 
 async function sendSongRequest(event) {
-
     event.preventDefault();
-
     if (!canRequest()) {
+        if (canTypeRequest() && requestWaitMs() > 0) {
+            showRequestMessage(`Please wait ${Math.ceil(requestWaitMs()/1000)} seconds before requesting another song. ♡`);
+        }
         return;
     }
 
-
-    const title = titleInput.value.trim();
-
-    const artist = artistInput.value.trim();
-
-
+    const title = titleInput.value.trim().replace(/ +/g, " ");
+    const artist = artistInput.value.trim().replace(/ +/g, " ");
     if (!title || !artist) {
-
-        showRequestMessage(
-            "Please enter both the song title and artist name."
-        );
-
+        showRequestMessage("Please enter both the song title and artist name.");
         return;
-
+    }
+    if (title.length > 150 || artist.length > 150) {
+        showRequestMessage("Song titles and artist names must be 150 characters or fewer.");
+        return;
+    }
+    // Invalid Firebase key characters are escaped below. Control characters
+    // aren't useful in song titles and cannot be used in Firebase keys.
+    if (/[\x00-\x1F\x7F]/.test(title + artist)) {
+        showRequestMessage("Please enter the title and artist on a single line.");
+        return;
     }
 
-
-    if (title.length > 150 ||
-        artist.length > 150) {
-
-        showRequestMessage(
-            "Song titles and artist names must be 150 characters or fewer."
-        );
-
+    // If the song is already on the visible playlist, encourage voting.
+    if (Object.values(songs).some(song =>
+        String(song?.title || "").trim().replace(/ +/g, " ").toLowerCase() === title.toLowerCase() &&
+        String(song?.artist || "").trim().replace(/ +/g, " ").toLowerCase() === artist.toLowerCase()
+    )) {
+        showRequestMessage("That song is already on the playlist. Give it a vote instead! ♡");
         return;
-
     }
 
-
+    const uid = currentUser.uid;
+    const g = requestGeneration;
+    const requestId = push(ref(database, "shell/requests")).key;
+    const indexPath = "requestIndex/" + requestKey(title) + "/" + requestKey(artist);
     requestPending = true;
-
     requestFeedback.hidden = true;
-
-    updateGuestControls();
-
+    updateRequestControls();
 
     try {
-
-        const requestRef = push(
-
-            ref(database, "shell/requests")
-
-        );
-
-
-        await set(
-
-            requestRef,
-
-            {
-
-                title: title,
-
-                artist: artist,
-
-                userId: currentUser.uid,
-
-                timestamp: serverTimestamp()
-
-            }
-
-        );
-
-
+        // All three writes succeed or fail together. The normal request record
+        // keeps exactly the same fields the existing Shell admin page expects.
+        await update(ref(database, "shell"), {
+            ["requests/" + requestId]: { title, artist, userId: uid, timestamp: serverTimestamp() },
+            ["requestRate/" + uid]: { requestId, timestamp: serverTimestamp() },
+            [indexPath]: requestId
+        });
+        if (g !== requestGeneration) return;
         requestForm.reset();
-
-
-        showRequestMessage(
-
-            `Your request for "${title}" has been sent! Thanks for adding to the vibe. ♡`,
-
-            true
-
-        );
-
+        showRequestMessage(`Your request for "${title}" has been sent! Thanks for adding to the vibe. ♡`, true);
     } catch (error) {
-
-        console.error(error);
-
-
-        showRequestMessage(
-
-            !requestsEnabled
-                ? "Song requests are currently closed."
-                : "Unable to submit your request. Please try again."
-
-        );
-
+        console.error("Song request:", error);
+        if (g !== requestGeneration) return;
+        showRequestMessage(!requestsEnabled ? "Song requests are currently closed." :
+            requestWaitMs() > 0 ? `Please wait ${Math.ceil(requestWaitMs()/1000)} seconds before requesting again. ♡` :
+            "Request not submitted. This song may already be pending, or the request was rejected. Try a different song or contact the host.");
     } finally {
-
-        requestPending = false;
-
-        updateGuestControls();
-
+        if (g === requestGeneration) {
+            requestPending = false;
+            updateRequestControls();
+        }
     }
-
 }
 
 
@@ -1017,3 +1025,5 @@ artistInput.addEventListener("input", () => {
 // ==========================================
 // END | THE SHELL
 // ==========================================
+// Update just the request controls as the countdown runs.
+setInterval(updateRequestControls, 250);
