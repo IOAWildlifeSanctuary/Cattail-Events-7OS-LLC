@@ -1,10 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Cattail | The Waters</title>
 
     <style>
@@ -22,16 +20,12 @@
             min-height: 100vh;
         }
 
-        /* Main Page Container */
-
         .waters-container {
             width: 100%;
             max-width: 1100px;
             margin: 0 auto;
             padding: 40px 25px;
         }
-
-        /* Header */
 
         .page-header {
             text-align: center;
@@ -56,30 +50,32 @@
             color: #FFFFFF;
         }
 
-        /* Four Conversation Lists */
-
+        /* Four conversation cards */
         .waters-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 25px;
         }
-
-        /* Category Cards */
 
         .category-card {
             background-color: #B83250;
             border: 5px solid #92243E;
             border-radius: 10px;
             padding: 25px;
+            box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
 
-            box-shadow: 0 6px 12px
-                rgba(80, 16, 32, 0.35);
+            /* Preserve the existing card height on desktop. */
+            height: 313px;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
         }
 
         .category-card h2 {
             color: #FFB875;
             font-size: 26px;
             margin-bottom: 8px;
+            flex-shrink: 0;
         }
 
         .category-description {
@@ -87,39 +83,62 @@
             font-size: 15px;
             font-style: italic;
             margin-bottom: 20px;
+            flex-shrink: 0;
         }
 
-      /* List Styling */
+        /* Only the topic list scrolls; the title and description stay visible. */
+        .category-card ul {
+            list-style-type: none;
+            flex: 1 1 177px;
+            min-height: 0;
+            min-width: 0;
+            overflow-y: scroll;
+            overflow-x: hidden;
+            scrollbar-gutter: stable;
+            scrollbar-width: thin;
+            scrollbar-color: #FFB875 #92243E;
+        }
 
-.category-card ul {
-    list-style-type: none;
-}
+        /* Themed scrollbar for compatible browsers. */
+        .category-card ul::-webkit-scrollbar {
+            width: 10px;
+        }
 
-.category-card li {
-    padding: 14px 10px;
-    border-top: 1px solid #92243E;
-    line-height: 1.5;
-    color: #FFFFFF;
-}
+        .category-card ul::-webkit-scrollbar-track {
+            background: #92243E;
+            border-radius: 10px;
+        }
 
-/* White Heart Bullet Points */
+        .category-card ul::-webkit-scrollbar-thumb {
+            background: #FFB875;
+            border-radius: 10px;
+        }
 
-.category-card li::before {
-    content: "♡";
-    color: #FFFFFF;
-    font-size: 20px;
-    margin-right: 10px;
-}
+        .category-card ul:focus-visible {
+            outline: 2px solid #FFB875;
+            outline-offset: 3px;
+            border-radius: 4px;
+        }
 
-/* List Item Hover Effect */
+        .category-card li {
+            padding: 14px 10px;
+            border-top: 1px solid #92243E;
+            line-height: 1.5;
+            color: #FFFFFF;
+            overflow-wrap: anywhere;
+        }
 
-.category-card li:hover {
-    background-color: #A92D49;
-    border-radius: 4px;
-}
-    
+        .category-card li::before {
+            content: "♡";
+            color: #FFFFFF;
+            font-size: 20px;
+            margin-right: 10px;
+        }
 
-        /* Return Buttons */
+        .category-card li:hover {
+            background-color: #A92D49;
+            border-radius: 4px;
+        }
 
         .return-container {
             display: flex;
@@ -134,27 +153,18 @@
             display: inline-block;
             background-color: #B83250;
             color: #FFFFFF;
-
             padding: 14px 32px;
             border: 5px solid #92243E;
             border-radius: 6px;
-
-            box-shadow: 0 6px 12px
-                rgba(80, 16, 32, 0.35);
-
+            box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
             text-decoration: none;
-
-            transition: background-color 0.3s ease,
-                        transform 0.3s ease;
+            transition: background-color 0.3s ease, transform 0.3s ease;
         }
 
         .return-button:hover {
             background-color: #A92D49;
             transform: translateY(-3px);
         }
-
-
-        /* Footer Image */
 
         .bottom-image {
             display: block;
@@ -164,11 +174,10 @@
             margin: 30px auto 0;
         }
 
-        /* Mobile Layout */
-
+        /* Mobile: keep one card per row and the existing smaller padding. */
         @media (max-width: 650px) {
             .waters-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
 
             .waters-container {
@@ -177,142 +186,149 @@
 
             .category-card {
                 padding: 20px;
+                height: 303px;
             }
 
             .page-header h1 {
                 font-size: 30px;
             }
         }
-
     </style>
 </head>
-
 <body>
-
     <main class="waters-container">
-
-        <!-- Page Header -->
-
         <header class="page-header">
-
-            <img
-                src="images/logo3.png"
-                alt="Cattail Event Logo"
-                class="logo"
-            >
-
+            <img src="images/logo3.png" alt="Cattail Event Logo" class="logo">
             <h1>The Waters</h1>
-
             <p>Connect. Discover. Learn. Explore.</p>
-
         </header>
 
-        <!-- Conversation Categories -->
-
         <div class="waters-grid">
-
-            <!-- Icebreakers -->
-
-            <section class="category-card">
-
-                <h2>Icebreakers</h2>
-
-                <p class="category-description">
-                    Intros
-                </p>
-
-                <ul>
+            <!-- Icebreakers: 21 topics -->
+            <section class="category-card" aria-labelledby="icebreakers-title">
+                <h2 id="icebreakers-title">Icebreakers</h2>
+                <p class="category-description">Intros</p>
+                <ul tabindex="0" role="list" aria-labelledby="icebreakers-title">
                     <li>Introduce Yourself</li>
                     <li>Share One Interesting Fact</li>
                     <li>Start the Conversation</li>
+                    <li>What's Your Favorite Comfort Food?</li>
+                    <li>Where Did You Grow Up?</li>
+                    <li>What's Your Current Favorite Song?</li>
+                    <li>Describe Your Perfect Day</li>
+                    <li>What's Your Favorite Season?</li>
+                    <li>Are You a Morning Person or a Night Owl?</li>
+                    <li>What's a Hobby You'd Like to Try?</li>
+                    <li>What's Your Favorite Way to Unwind?</li>
+                    <li>Share a Fun Childhood Memory</li>
+                    <li>What's Your Go-To Karaoke Song?</li>
+                    <li>What's Something That Always Makes You Laugh?</li>
+                    <li>What's Your Dream Vacation?</li>
+                    <li>Share Your Favorite Movie or Show</li>
+                    <li>What's Your Favorite Local Hangout?</li>
+                    <li>Name Three Things That Make You Happy</li>
+                    <li>What Would Your Friends Say About You?</li>
+                    <li>What's Something You're Looking Forward To?</li>
+                    <li>What's a Small Thing That Made Your Day?</li>
                 </ul>
-
             </section>
 
-            <!-- Dive Deeper -->
-
-            <section class="category-card">
-
-                <h2>Dive Deeper</h2>
-
-                <p class="category-description">
-                    Learn more, share more
-                </p>
-
-                <ul>
+            <!-- Dive Deeper: 21 topics -->
+            <section class="category-card" aria-labelledby="dive-deeper-title">
+                <h2 id="dive-deeper-title">Dive Deeper</h2>
+                <p class="category-description">Learn more, share more</p>
+                <ul tabindex="0" role="list" aria-labelledby="dive-deeper-title">
                     <li>Share Personal Experiences</li>
                     <li>Share Goals and Aspirations</li>
                     <li>Ask Meaningful Questions</li>
+                    <li>What Does Happiness Mean to You?</li>
+                    <li>What's a Lesson Life Has Taught You?</li>
+                    <li>What Qualities Do You Value in a Friend?</li>
+                    <li>What Makes You Feel Appreciated?</li>
+                    <li>What's Something You're Proud Of?</li>
+                    <li>How Do You Define Success?</li>
+                    <li>What Inspires You to Keep Going?</li>
+                    <li>What's a Value You Live By?</li>
+                    <li>What's Something You've Changed Your Mind About?</li>
+                    <li>What Does a Healthy Relationship Look Like to You?</li>
+                    <li>How Do You Recharge After a Difficult Day?</li>
+                    <li>What's a Dream You Haven't Pursued Yet?</li>
+                    <li>How Has Your Perspective Changed Over Time?</li>
+                    <li>What's a Piece of Advice You Still Remember?</li>
+                    <li>What Helps You Feel Connected to Others?</li>
+                    <li>What Kind of Community Would You Like to Build?</li>
+                    <li>What's Something You Want to Learn About Yourself?</li>
+                    <li>What Would You Tell Your Younger Self?</li>
                 </ul>
-
             </section>
 
-            <!-- School Me -->
-
-            <section class="category-card">
-
-                <h2>School Me</h2>
-
-                <p class="category-description">
-                    Teach me something!
-                </p>
-
-                <ul>
+            <!-- School Me: 21 topics -->
+            <section class="category-card" aria-labelledby="school-me-title">
+                <h2 id="school-me-title">School Me</h2>
+                <p class="category-description">Teach me something!</p>
+                <ul tabindex="0" role="list" aria-labelledby="school-me-title">
                     <li>Share a Major Skill</li>
                     <li>Share an Everyday Life Hack</li>
                     <li>Share Useful Tips and Tricks</li>
+                    <li>Teach Us a Recipe You Love</li>
+                    <li>Share an Interesting Historical Fact</li>
+                    <li>Teach Us a Word in Another Language</li>
+                    <li>Explain a Hobby You Enjoy</li>
+                    <li>Show Us a Creative Technique</li>
+                    <li>Share a Favorite Study Method</li>
+                    <li>Teach Us Something About Nature</li>
+                    <li>Share a Useful Tech Tip</li>
+                    <li>Explain How Something Familiar Works</li>
+                    <li>Share a Tip for Staying Organized</li>
+                    <li>Teach Us a Simple Card Trick</li>
+                    <li>Share a Fun Science Fact</li>
+                    <li>Recommend a Book and What It Taught You</li>
+                    <li>Teach Us About a Cultural Tradition</li>
+                    <li>Share a Tip for Growing Plants</li>
+                    <li>Explain a Common Misconception</li>
+                    <li>Teach Us a Simple DIY Project</li>
+                    <li>Share Something You Wish Everyone Knew</li>
                 </ul>
-
             </section>
 
-            <!-- The Reef -->
-
-            <section class="category-card">
-
-                <h2>The Reef</h2>
-
-                <p class="category-description">
-                    Chat about random topics
-                </p>
-
-                <ul>
+            <!-- The Reef: 21 topics -->
+            <section class="category-card" aria-labelledby="the-reef-title">
+                <h2 id="the-reef-title">The Reef</h2>
+                <p class="category-description">Chat about random topics</p>
+                <ul tabindex="0" role="list" aria-labelledby="the-reef-title">
                     <li>Random 2a.m. thoughts</li>
                     <li>New Hobbies and Interests</li>
                     <li>Anything Goes!</li>
+                    <li>If You Could Have Any Superpower, What Would It Be?</li>
+                    <li>What's an Underrated Food Combination?</li>
+                    <li>Which Fictional World Would You Visit?</li>
+                    <li>What's Your Most Unexpected Talent?</li>
+                    <li>Create Your Own Holiday</li>
+                    <li>What's a Trend You Secretly Love?</li>
+                    <li>If Animals Could Talk, Which Would Be the Funniest?</li>
+                    <li>What's Your Favorite Random Fun Fact?</li>
+                    <li>Would You Rather Explore Space or the Ocean?</li>
+                    <li>What's Your Ultimate Road Trip Playlist?</li>
+                    <li>Invent a New Ice Cream Flavor</li>
+                    <li>What's a Movie You Could Watch Forever?</li>
+                    <li>If You Opened a Shop, What Would You Sell?</li>
+                    <li>What Would Your Dream Room Look Like?</li>
+                    <li>What's a Game Everyone Should Try?</li>
+                    <li>Describe Your Ideal Theme Party</li>
+                    <li>If You Could Time Travel, Where Would You Go?</li>
+                    <li>What's a Silly Debate You Feel Strongly About?</li>
                 </ul>
-
             </section>
 
         </div>
 
-        <!-- Return to Splash Page -->
-
-           <div class="return-container">
-
-               <a href="index.html" class="return-button">
-                Return to Shore
-            </a>
-            <a href="shell.html" class="return-button">
-                 Listen to the Shell
-            </a>
-
-            <a href="baewatch.html" class="return-button">
-                Join the Bae Watch
-            </a>
-
-          
-
+        <div class="return-container">
+            <a href="index.html" class="return-button">Return to Shore</a>
+            <a href="shell.html" class="return-button">Listen to the Shell</a>
+            <a href="baewatch.html" class="return-button">Join the Bae Watch</a>
         </div>
 
-        <!-- Transparent Footer Image -->
-
-        <img
-            src="images/footer.png"
-            alt=""
-            class="bottom-image"
-        >
-
+        <img src="images/footer.png" alt="" class="bottom-image">
     </main>
-
 </body>
 </html>
