@@ -1,4 +1,4 @@
-// CATTAIL EVENTS | THE BAE WATCH — Phase 5 message spam protection
+// CATTAIL EVENTS | THE BAE WATCH — Chat reactions + Phase 5 protections
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getDatabase, ref, onValue, push, set, query, orderByChild, limitToLast,
@@ -24,6 +24,15 @@ const MAIN = "main-lounge";
 const ROOM_IDS = ["shallows", "deep-end", "cove", "lagoon"];
 const SLOTS = Array.from({length: 10}, (_, i) => "s" + (i + 1));
 const CUSTOM_IDS = Array.from({length: 20}, (_, i) => "custom-" + String(i + 1).padStart(2, "0"));
+const REACTIONS = [
+    { id: "hmm", emoji: "🤔", label: "Hmm" },
+    { id: "heart", emoji: "❤️", label: "Love" },
+    { id: "idea", emoji: "💡", label: "Good idea" },
+    { id: "laugh", emoji: "😂", label: "LOL" },
+    { id: "exactly", emoji: "💯", label: "100 / Exactly" },
+    { id: "dislike", emoji: "👎", label: "No" },
+    { id: "like", emoji: "👍", label: "Yes" }
+];
 const ICONS = { shallows: "🌊", "deep-end": "🐚", cove: "🌴", lagoon: "♡" };
 
 const nameInput = $("display-name");
@@ -106,6 +115,58 @@ style.textContent = `
         overflow-wrap: anywhere;
     }
 
+    .message-reactions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        margin-top: 12px;
+    }
+
+    .reaction-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background: #B83250;
+        color: #FFFFFF;
+        border: 1px solid #E96174;
+        border-radius: 18px;
+        min-width: 45px;
+        min-height: 36px;
+        padding: 5px 8px;
+        font: 13px Arial, Helvetica, sans-serif;
+        cursor: pointer;
+        transition: background-color .2s ease, transform .2s ease;
+    }
+
+    .reaction-button .reaction-emoji {
+        font-size: 17px;
+        line-height: 1;
+    }
+
+    .reaction-button[aria-pressed="true"] {
+        background: #FFB875;
+        color: #92243E;
+        border-color: #FFB875;
+        font-weight: bold;
+    }
+
+    .reaction-button:hover:not(:disabled) {
+        background: #FFB875;
+        color: #92243E;
+        transform: translateY(-2px);
+    }
+
+    .reaction-button:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+
+    .reaction-button:focus-visible {
+        outline: 2px solid #FFB875;
+        outline-offset: 2px;
+    }
+
     .chat-empty {
         padding: 25px 10px;
         text-align: center;
@@ -172,6 +233,25 @@ let subscriptions = [], messageUnsubscribe = null, messageRoom = null;
 let generation = 0, connectionGeneration = 0;
 // Server-time cooldown. Firebase rules enforce it even if the browser is modified.
 let rateLoaded = false, lastMessageAt = null, serverOffset = 0;
+// The same one-second reaction timer applies across rooms and browser tabs.
+let reactionRateLoaded = false, lastReactionAt = null, reacting = false;
+let messageViews = new Map();
+let renderedMessageIds = [];
+function reactionWaitMs() {
+    return lastReactionAt === null ? 0 : Math.max(0, lastReactionAt + 1000 - (Date.now() + serverOffset));
+}
+function canReact() {
+    return Boolean(eligible() && roomAccess() && settings.chatEnabled === true &&
+        !switching && !creating && reactionRateLoaded && !reacting && reactionWaitMs() === 0);
+}
+function updateReactionControls() {
+    const disabled = !canReact();
+    for (const view of messageViews.values()) {
+        for (const part of view.buttons.values()) {
+            if (part.button.disabled !== disabled) part.button.disabled = disabled;
+        }
+    }
+}
 function cooldownMs() {
     if (settings.slowModeEnabled !== true) return 3000;
     const seconds = settings.slowModeSeconds;
@@ -284,6 +364,7 @@ function updateControls() {
         `${here}/${roomCapacity(roomId)} in this room · ${total} online`;
     renderRooms();
     updateCreateControls();
+    updateReactionControls();
 }
 function renderRooms() {
     roomList.replaceChildren();
@@ -320,29 +401,112 @@ function stopMessages() {
     messageRoom = null;
 }
 function emptyChat(text) {
+    messageViews.clear();
+    renderedMessageIds = [];
     chat.replaceChildren();
     const p = document.createElement("p"); p.className = "chat-empty"; p.textContent = text; chat.appendChild(p);
 }
+
+function reactionEntries(message, emoji) {
+    const entries = message.reactions?.[emoji];
+    return entries && typeof entries === "object" ? entries : {};
+}
+
+async function toggleReaction(messageId, emoji) {
+    const view = messageViews.get(messageId);
+    if (!view || !REACTIONS.some(r => r.id === emoji) || !canReact()) return;
+    const id = roomId, uid = user.uid, g = generation;
+    const desired = reactionEntries(view.message, emoji)[uid] !== true;
+    reacting = true;
+    feedback(chatFeedback);
+    updateReactionControls();
+    try {
+        // The server only accepts the two matching, atomic changes. No arbitrary
+        // counters or direct toggles that skip the per-account reaction timer.
+        await update(ref(db, "baewatch"), {
+            ["messages/" + id + "/" + messageId + "/reactions/" + emoji + "/" + uid]: desired ? true : null,
+            ["reactionRate/" + uid]: {
+                timestamp: serverTimestamp(), roomId: id, messageId, emoji, active: desired
+            }
+        });
+    } catch (error) {
+        console.warn("Reaction rejected:", error?.code || "write error");
+        if (generation === g && roomId === id) feedback(chatFeedback,
+            "Couldn't update that reaction. Wait a moment and check your room access.");
+    } finally {
+        if (generation === g) {
+            reacting = false;
+            updateReactionControls();
+        }
+    }
+}
+
+function makeMessageView(messageId) {
+    const item = document.createElement("div");
+    const header = document.createElement("div"); header.className = "live-message-header";
+    const name = document.createElement("span"); name.className = "live-message-name";
+    const time = document.createElement("span"); time.className = "live-message-time";
+    const body = document.createElement("p"); body.className = "live-message-text";
+    const row = document.createElement("div"); row.className = "message-reactions";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "React to this message");
+    const buttons = new Map();
+    for (const reaction of REACTIONS) {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "reaction-button";
+        button.setAttribute("aria-pressed", "false");
+        const emoji = document.createElement("span"); emoji.className = "reaction-emoji";
+        emoji.textContent = reaction.emoji; emoji.setAttribute("aria-hidden", "true");
+        const count = document.createElement("span"); count.className = "reaction-count";
+        button.append(emoji, count);
+        button.addEventListener("click", () => toggleReaction(messageId, reaction.id));
+        row.appendChild(button);
+        buttons.set(reaction.id, {button, count});
+    }
+    header.append(name, time); item.append(header, body, row);
+    return {item, name, time, body, buttons, message: {}};
+}
+
 function renderMessages(messages) {
+    if (!messages.length) return emptyChat("The room is quiet. Be the first to say hello! ♡");
     const bottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
     const scroll = chat.scrollTop;
-    chat.replaceChildren();
-    if (!messages.length) return emptyChat("The room is quiet. Be the first to say hello! ♡");
+    const nextViews = new Map(), nextIds = [], nodes = [];
     for (const m of messages) {
-        const item = document.createElement("div");
+        if (!m.id) continue;
+        const view = messageViews.get(m.id) || makeMessageView(m.id);
+        view.message = m;
         const own = m.userId === user?.uid;
-        item.className = "live-message" + (own ? " own-message" : "");
-        const header = document.createElement("div"); header.className = "live-message-header";
-        const name = document.createElement("span"); name.className = "live-message-name";
-        name.textContent = (m.displayName || "Guest") + (own ? " (You)" : "");
-        const time = document.createElement("span"); time.className = "live-message-time";
-        time.textContent = typeof m.timestamp === "number" ? new Date(m.timestamp).toLocaleTimeString([], {
+        view.item.className = "live-message" + (own ? " own-message" : "");
+        view.name.textContent = (m.displayName || "Guest") + (own ? " (You)" : "");
+        view.time.textContent = typeof m.timestamp === "number" ? new Date(m.timestamp).toLocaleTimeString([], {
             hour: "numeric", minute: "2-digit"
         }) : "Sending...";
-        const body = document.createElement("p"); body.className = "live-message-text"; body.textContent = m.text || "";
-        header.append(name, time); item.append(header, body); chat.appendChild(item);
+        view.body.textContent = m.text || "";
+        for (const reaction of REACTIONS) {
+            const entries = reactionEntries(m, reaction.id);
+            const total = Object.values(entries).filter(value => value === true).length;
+            const selected = entries[user?.uid] === true;
+            const part = view.buttons.get(reaction.id);
+            part.count.textContent = total ? String(total) : "";
+            part.button.setAttribute("aria-pressed", String(selected));
+            part.button.setAttribute("aria-label", reaction.label + ", " + total +
+                (total === 1 ? " reaction" : " reactions") + (selected ? ". Remove reaction." : ". Add reaction."));
+            part.button.title = reaction.label + (selected ? " — remove" : "");
+        }
+        nextViews.set(m.id, view);
+        nextIds.push(m.id);
+        nodes.push(view.item);
     }
-    chat.scrollTop = bottom ? chat.scrollHeight : scroll;
+    // Reaction-only updates keep existing buttons in the DOM, preserving focus.
+    if (nextIds.length !== renderedMessageIds.length ||
+        nextIds.some((id, i) => renderedMessageIds[i] !== id)) {
+        chat.replaceChildren(...nodes);
+        chat.scrollTop = bottom ? chat.scrollHeight : scroll;
+    }
+    renderedMessageIds = nextIds;
+    messageViews = nextViews;
+    updateReactionControls();
 }
 function syncMessages() {
     if (!connected || !roomAccess()) {
@@ -358,7 +522,7 @@ function syncMessages() {
     messageUnsubscribe = onValue(query(ref(db, "baewatch/messages/" + id),
         orderByChild("timestamp"), limitToLast(100)), snap => {
         if (generation !== g || roomId !== id || !roomAccess()) return;
-        const messages = []; snap.forEach(child => { messages.push(child.val()); });
+        const messages = []; snap.forEach(child => { messages.push({...child.val(), id: child.key}); });
         renderMessages(messages);
     }, error => {
         if (generation !== g || roomId !== id) return;
@@ -500,6 +664,7 @@ function startGuest(next) {
     profileLoaded = banLoaded = settingsLoaded = roomsLoaded = presenceLoaded = membersLoaded = false;
     settings = {}; rooms = {}; presence = {}; members = {};
     rateLoaded = false; lastMessageAt = null; serverOffset = 0;
+    reactionRateLoaded = false; lastReactionAt = null; reacting = false;
     presenceRef = null; presencePending = false; reservation = null;
     switching = saving = sending = creating = false;
     feedback(createFeedback);
@@ -526,6 +691,7 @@ function startGuest(next) {
     listen(".info/serverTimeOffset", value => {
         serverOffset = Number.isFinite(value) ? value : 0;
         updateSendControls();
+        updateReactionControls();
     });
     // Read only your own cooldown record, shared across tabs and breakout rooms.
     listen("baewatch/chatRate/" + next.uid, value => {
@@ -536,6 +702,14 @@ function startGuest(next) {
         rateLoaded = false;
         feedback(chatFeedback, "Unable to check the chat cooldown. Please refresh or contact the host.");
         updateSendControls();
+    });
+    listen("baewatch/reactionRate/" + next.uid, value => {
+        lastReactionAt = Number.isFinite(value?.timestamp) ? value.timestamp : null;
+        reactionRateLoaded = true;
+        updateReactionControls();
+    }, () => {
+        reactionRateLoaded = false;
+        updateReactionControls();
     });
     // Start access-controlled listeners only after the ban status is known.
     let protectedOff = [];
@@ -697,7 +871,7 @@ createButton.addEventListener("click", createRoom);
     console.warn("Bae Watch: custom-room form fields not found; chat and joining remain available.");
 }
 // Refresh the countdown only; avoid rebuilding room cards every quarter-second.
-setInterval(updateSendControls, 250);
+setInterval(() => { updateSendControls(); updateReactionControls(); }, 250);
 nameInput.maxLength = 30; input.maxLength = 500;
 updateControls();
 onAuthStateChanged(auth, async next => {
