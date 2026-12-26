@@ -25,13 +25,8 @@ const ROOM_IDS = ["shallows", "deep-end", "cove", "lagoon"];
 const SLOTS = Array.from({length: 10}, (_, i) => "s" + (i + 1));
 const CUSTOM_IDS = Array.from({length: 20}, (_, i) => "custom-" + String(i + 1).padStart(2, "0"));
 const REACTIONS = [
-    { id: "hmm", emoji: "🤔", label: "Hmm" },
-    { id: "heart", emoji: "❤️", label: "Love" },
-    { id: "idea", emoji: "💡", label: "Good idea" },
-    { id: "laugh", emoji: "😂", label: "LOL" },
-    { id: "exactly", emoji: "💯", label: "100 / Exactly" },
-    { id: "dislike", emoji: "👎", label: "No" },
-    { id: "like", emoji: "👍", label: "Yes" }
+    { id: "like", emoji: "👍🏾", label: "Yes" },
+    { id: "dislike", emoji: "👎🏾", label: "No" }
 ];
 const ICONS = { shallows: "🌊", "deep-end": "🐚", cove: "🌴", lagoon: "♡" };
 
@@ -127,35 +122,40 @@ style.textContent = `
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        background: #B83250;
-        color: #FFFFFF;
-        border: 1px solid #E96174;
+        gap: 5px;
+        background: #FFE5CA;
+        color: #92243E;
+        border: 2px solid #FFB875;
         border-radius: 18px;
-        min-width: 45px;
-        min-height: 36px;
-        padding: 5px 8px;
-        font: 13px Arial, Helvetica, sans-serif;
+        min-width: 56px;
+        min-height: 40px;
+        padding: 6px 10px;
+        font: 14px Arial, Helvetica, sans-serif;
         cursor: pointer;
-        transition: background-color .2s ease, transform .2s ease;
+        transition: background-color .2s ease, transform .2s ease, box-shadow .2s ease;
     }
 
     .reaction-button .reaction-emoji {
-        font-size: 17px;
+        font-size: 20px;
         line-height: 1;
     }
 
     .reaction-button[aria-pressed="true"] {
         background: #FFB875;
         color: #92243E;
-        border-color: #FFB875;
+        border-color: #92243E;
+        box-shadow: 0 0 0 2px #FFB875;
         font-weight: bold;
     }
 
     .reaction-button:hover:not(:disabled) {
-        background: #FFB875;
+        background: #FFD2A6;
         color: #92243E;
         transform: translateY(-2px);
+    }
+
+    .reaction-button[aria-pressed="true"]:hover:not(:disabled) {
+        background: #FFB875;
     }
 
     .reaction-button:active:not(:disabled) {
@@ -164,7 +164,12 @@ style.textContent = `
 
     .reaction-button:focus-visible {
         outline: 2px solid #FFB875;
-        outline-offset: 2px;
+        outline-offset: 4px;
+    }
+
+    .reaction-button:disabled {
+        opacity: .85;
+        cursor: not-allowed;
     }
 
     .chat-empty {
