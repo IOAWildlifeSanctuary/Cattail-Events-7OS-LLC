@@ -10,8 +10,8 @@ pollutants from an aquatic environment.
 Cattail also provide structure to shorelines and prevent erosion.
 
 So Cattail Events aim to help women remove social 
-pollutant (like being chronically online) from their lives 
-by engaging in enriching, in-person social interactions.
+pollutants from their lives by engaging in enriching,
+online & in-person social interactions.
 
 Cattail Events also help women who love women add 
 structure to their social lives to prevent the erosion 
