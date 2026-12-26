@@ -83,6 +83,9 @@ transition: background-color 0.3s ease,
             background-color: #A92D49;
             transform: translateY(-3px);
             box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
+            transition: background-color 0.3s ease,
+            transform 0.3s ease,
+            box-shadow 0.3s ease;
         }
 
         .enter-button:active {
@@ -149,8 +152,21 @@ transition: background-color 0.3s ease,
         max-width: 280px;
         text-align: center;
     }
-
+        /* Navigation Button Hover Effect */
+        
+        .enter-button:hover {
+            background-color: #A92D49;
+            transform: translateY(-3px);
+        }
+        
+        /* Navigation Button Click Effect */
+        
+        .enter-button:active {
+            transform: translateY(2px);
+        }
+    
 }
+
 
     </style>
 </head>
