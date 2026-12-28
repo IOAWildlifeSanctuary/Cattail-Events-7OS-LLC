@@ -338,6 +338,24 @@
             .now-playing h3 {
                 font-size: 20px;
             }
+
+            /* The Shell Live Player */
+
+.live-player {
+    width: 100%;
+    max-width: 480px;
+    margin: 20px auto;
+}
+
+.live-player iframe {
+    display: block;
+    width: 100%;
+    min-width: 200px;
+    min-height: 200px;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: 6px;
+}
         }
 
     </style>
@@ -372,6 +390,17 @@
         <!-- Now Playing -->
 
         <section class="shell-card">
+
+            <div class="live-player">
+
+    <iframe
+        src="https://www.youtube.com/embed/YOUR_VIDEO_ID"
+        title="The Shell Live"
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        allowfullscreen>
+    </iframe>
+
+</div>
 
             <h2>Now Playing</h2>
 
