@@ -1,4 +1,105 @@
+/* Cattail | Spin the Tides
+   Phase 7F: one wheel, personal and hosted modes.
+   Save as spin-the-tides.js; keep the separate live module.
+   Reads the existing Waters category cards; does not change them or Firebase.
+*/
+(() => {
+    "use strict";
 
+    let instance = null;
+    function init(grid = document.querySelector(".waters-grid"), hostOnly = false) {
+        if (instance) return instance;
+        if (!grid || document.getElementById("spin-the-tides")) return null;
+
+        // Keep the four existing conversation lists as the source of truth.
+        const categories = Array.from(grid.querySelectorAll(".category-card"))
+            .map(card => {
+                const name = card.querySelector("h2")?.textContent.trim() || "";
+                const topics = Array.from(card.querySelectorAll("ul li"))
+                    .map(li => li.textContent.trim())
+                    .filter(Boolean)
+                    .map((text, index) => ({
+                        text,
+                        number: index + 1,
+                        key: JSON.stringify([name, text])
+                    }));
+                return { name, topics };
+            })
+            .filter(category => category.name && category.topics.length);
+
+        if (!categories.length) {
+            console.warn("Spin the Tides: no Waters conversation topics found.");
+            return;
+        }
+
+        const allTopics = categories.flatMap(category => category.topics);
+        const knownKeys = new Set(allTopics.map(topic => topic.key));
+        const storageKey = "cattail.spinTheTides.used.v1";
+        let used = new Set();
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
+            if (Array.isArray(saved)) {
+                used = new Set(saved.filter(key => knownKeys.has(key)));
+            }
+        } catch (_) {
+            // The game still works when browser storage is unavailable.
+        }
+        function saveUsed() {
+            try {
+                sessionStorage.setItem(storageKey, JSON.stringify([...used]));
+            } catch (_) {}
+        }
+
+        const style = document.createElement("style");
+        style.id = "spin-the-tides-styles";
+        style.textContent = `
+#spin-the-tides {
+    background: #B83250;
+    color: #FFFFFF;
+    border: 5px solid #92243E;
+    border-radius: 10px;
+    padding: 25px;
+    margin-bottom: 25px;
+    box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
+    min-width: 0;
+    font-family: Arial, Helvetica, sans-serif;
+}
+#spin-the-tides, #spin-the-tides * { box-sizing: border-box; }
+#spin-the-tides .stt-header { text-align: center; margin-bottom: 24px; }
+#spin-the-tides .stt-header h2 {
+    color: #FFB875; font-size: 28px; margin: 0 0 8px;
+}
+#spin-the-tides .stt-header p { font-size: 15px; margin: 0; font-style: italic; }
+#spin-the-tides .stt-layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center; gap: 30px;
+}
+#spin-the-tides .stt-wheel-area {
+    position: relative; width: 100%; max-width: 360px; margin: 0 auto;
+    padding-top: 10px; min-width: 0;
+}
+#spin-the-tides .stt-wheel {
+    display: block; width: 100%; height: auto; aspect-ratio: 1 / 1;
+    border-radius: 50%; box-shadow: 0 8px 16px rgba(80,16,32,.35);
+    transition: none; transform: rotate(0deg);
+}
+#spin-the-tides .stt-pointer {
+    position: absolute; z-index: 1; top: 0; left: 50%;
+    width: 28px; height: 32px; transform: translateX(-50%);
+    background: #FFB875; clip-path: polygon(0 0, 100% 0, 50% 100%);
+    filter: drop-shadow(0 2px 2px #92243E);
+    pointer-events: none;
+}
+#spin-the-tides .stt-controls { min-width: 0; }
+#spin-the-tides .stt-steps {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px;
+    margin-bottom: 15px;
+}
+#spin-the-tides .stt-step {
+    background: #92243E; border: 2px solid transparent; border-radius: 6px;
+    padding: 10px 8px; text-align: center; font-size: 13px;
+    line-height: 1.45; overflow-wrap: anywhere;
+}
 #spin-the-tides .stt-step[aria-current="step"] { border-color: #FFB875; }
 #spin-the-tides .stt-step strong {
     display: block; color: #FFB875; font-size: 14px; margin-bottom: 3px;
