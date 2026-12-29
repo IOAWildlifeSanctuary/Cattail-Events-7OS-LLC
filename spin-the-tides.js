@@ -1,104 +1,4 @@
-/* Cattail | Spin the Tides
-   Phase 7A–7C: local, two-spin conversation game.
-   Add <script src="spin-the-tides.js?v=1" defer></script> to waters.html.
-   Reads the existing Waters category cards; does not change them or Firebase.
-*/
-(() => {
-    "use strict";
 
-    function init() {
-        const grid = document.querySelector(".waters-grid");
-        if (!grid || document.getElementById("spin-the-tides")) return;
-
-        // Keep the four existing conversation lists as the source of truth.
-        const categories = Array.from(grid.querySelectorAll(".category-card"))
-            .map(card => {
-                const name = card.querySelector("h2")?.textContent.trim() || "";
-                const topics = Array.from(card.querySelectorAll("ul li"))
-                    .map(li => li.textContent.trim())
-                    .filter(Boolean)
-                    .map((text, index) => ({
-                        text,
-                        number: index + 1,
-                        key: JSON.stringify([name, text])
-                    }));
-                return { name, topics };
-            })
-            .filter(category => category.name && category.topics.length);
-
-        if (!categories.length) {
-            console.warn("Spin the Tides: no Waters conversation topics found.");
-            return;
-        }
-
-        const allTopics = categories.flatMap(category => category.topics);
-        const knownKeys = new Set(allTopics.map(topic => topic.key));
-        const storageKey = "cattail.spinTheTides.used.v1";
-        let used = new Set();
-        try {
-            const saved = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
-            if (Array.isArray(saved)) {
-                used = new Set(saved.filter(key => knownKeys.has(key)));
-            }
-        } catch (_) {
-            // The game still works when browser storage is unavailable.
-        }
-        function saveUsed() {
-            try {
-                sessionStorage.setItem(storageKey, JSON.stringify([...used]));
-            } catch (_) {}
-        }
-
-        const style = document.createElement("style");
-        style.id = "spin-the-tides-styles";
-        style.textContent = `
-#spin-the-tides {
-    background: #B83250;
-    color: #FFFFFF;
-    border: 5px solid #92243E;
-    border-radius: 10px;
-    padding: 25px;
-    margin-bottom: 25px;
-    box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
-    min-width: 0;
-    font-family: Arial, Helvetica, sans-serif;
-}
-#spin-the-tides, #spin-the-tides * { box-sizing: border-box; }
-#spin-the-tides .stt-header { text-align: center; margin-bottom: 24px; }
-#spin-the-tides .stt-header h2 {
-    color: #FFB875; font-size: 28px; margin: 0 0 8px;
-}
-#spin-the-tides .stt-header p { font-size: 15px; margin: 0; font-style: italic; }
-#spin-the-tides .stt-layout {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center; gap: 30px;
-}
-#spin-the-tides .stt-wheel-area {
-    position: relative; width: 100%; max-width: 360px; margin: 0 auto;
-    padding-top: 10px; min-width: 0;
-}
-#spin-the-tides .stt-wheel {
-    display: block; width: 100%; height: auto; aspect-ratio: 1 / 1;
-    border-radius: 50%; box-shadow: 0 8px 16px rgba(80,16,32,.35);
-    transition: none; transform: rotate(0deg);
-}
-#spin-the-tides .stt-pointer {
-    position: absolute; z-index: 1; top: 0; left: 50%;
-    width: 28px; height: 32px; transform: translateX(-50%);
-    background: #FFB875; clip-path: polygon(0 0, 100% 0, 50% 100%);
-    filter: drop-shadow(0 2px 2px #92243E);
-    pointer-events: none;
-}
-#spin-the-tides .stt-controls { min-width: 0; }
-#spin-the-tides .stt-steps {
-    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px;
-    margin-bottom: 15px;
-}
-#spin-the-tides .stt-step {
-    background: #92243E; border: 2px solid transparent; border-radius: 6px;
-    padding: 10px 8px; text-align: center; font-size: 13px;
-    line-height: 1.45; overflow-wrap: anywhere;
-}
 #spin-the-tides .stt-step[aria-current="step"] { border-color: #FFB875; }
 #spin-the-tides .stt-step strong {
     display: block; color: #FFB875; font-size: 14px; margin-bottom: 3px;
@@ -134,6 +34,7 @@
     color: #FFFFFF; border: 0; padding: 7px 2px; background: transparent;
     font: inherit; text-decoration: underline; cursor: pointer;
 }
+#spin-the-tides [hidden] { display: none !important; }
 #spin-the-tides .stt-reset:disabled { opacity: .6; cursor: default; }
 @media (max-width: 650px) {
     #spin-the-tides { padding: 18px 14px; }
@@ -199,6 +100,24 @@
         let entries = [];
         let rotation = 0;
         let spinning = false;
+        let liveMode = false;
+        let generation = 0;
+        let shared = null;
+        let sharedBusy = false;
+        const sharedNames = ["Icebreakers", "Dive Deeper", "School Me", "The Reef"];
+        const byNumber = n => categories.find(c => c.name.toLowerCase() === sharedNames[n-1]?.toLowerCase());
+        const sharedTopics = (mask,n) => (byNumber(n)?.topics || []).filter(t => mask[(n-1)*21+t.number-1] === "0");
+        const sharedCategories = mask => sharedNames.map((_,i)=>i+1).filter(n=>sharedTopics(mask,n).length).map(n=>byNumber(n));
+        const countUsed = mask => [...mask].filter(x=>x==="1").length;
+        function sharedProgress(mask) {
+            $("stt-progress").textContent = countUsed(mask) + " / 84 topics played";
+        }
+        function lockGuestButton(label) {
+            spinButton.textContent = label;
+            spinButton.disabled = true;
+            resetButton.hidden = true;
+            resetButton.disabled = true;
+        }
 
         function remainingTopics(group) {
             return group.topics.filter(topic => !used.has(topic.key));
@@ -339,18 +258,19 @@
             updateProgress();
         }
         function resetGame() {
-            if (spinning) return;
+            if (spinning || liveMode || hostOnly) return;
             used.clear();
             saveUsed();
             startRound();
         }
 
         spinButton.addEventListener("click", async () => {
-            if (spinning) return;
+            if (spinning || liveMode || hostOnly) return;
             if (stage === "finished") { startRound(); return; }
             if (stage === "exhausted") { resetGame(); return; }
             if (!entries.length) { startRound(); return; }
 
+            const ticket = ++generation;
             spinning = true;
             spinButton.disabled = true;
             spinButton.textContent = "Spinning…";
@@ -361,11 +281,13 @@
             if (stage === "category") {
                 $("stt-status").textContent = "Choosing a category…";
                 await animateTo(index);
+                if (ticket !== generation) return;
                 category = choice;
                 $("stt-category").textContent = category.name + " ✓";
                 setResult("Category selected", category.name);
                 $("stt-status").textContent = "Category locked in!";
                 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) await delay(460);
+                if (ticket !== generation) return;
                 const availableTopics = remainingTopics(category);
                 resetWheel(availableTopics);
                 stage = "topic";
@@ -375,6 +297,7 @@
             } else {
                 $("stt-status").textContent = "Choosing your conversation topic…";
                 await animateTo(index);
+                if (ticket !== generation) return;
                 used.add(choice.key);
                 saveUsed();
                 $("stt-topic-number").textContent = `Topic ${choice.number} ✓`;
@@ -392,11 +315,129 @@
             if (document.activeElement === document.body) spinButton.focus({ preventScroll: true });
         });
         resetButton.addEventListener("click", resetGame);
-        startRound();
+        // The live module owns Firebase. The same wheel and result card render both modes.
+        // An incrementing generation cancels an in-flight personal animation when a live event starts.
+        function cancel() {
+            generation++;
+            spinning = false;
+            sharedBusy = false;
+            wheel.style.transition = "none";
+        }
+        function personal(message = "") {
+            if (hostOnly) return idleHost(message || "Start a live event from the host controls.");
+            const wasLive = liveMode;
+            if (wasLive) {
+                cancel(); liveMode = false; shared = null;
+                resetButton.hidden = false;
+                startRound();
+            }
+            if (message && !spinning && stage === "category")
+                $("stt-status").textContent = message;
+            else if (!message && stage === "category" && !spinning)
+                $("stt-status").textContent = "Spin to choose a category.";
+        }
+        function idleHost(message) {
+            cancel(); liveMode = true; shared = null;
+            resetWheel(categories);
+            $("stt-category").textContent = "Not selected";
+            $("stt-topic-number").textContent = "Not selected";
+            setStep(1);
+            setResult("Your next conversation", "Let the tides decide.");
+            $("stt-status").textContent = message;
+            $("stt-progress").textContent = "0 / 84 topics played";
+            lockGuestButton("Live event not started ♒︎");
+            spinButton.hidden = true;
+        }
+        function unavailable(message, link = false) {
+            // Clear the shared result immediately when access disappears.
+            personal(message);
+            if (link && !hostOnly && !spinning && stage==="category") {
+                // Safe static link; no database text is inserted as HTML.
+                const status = $("stt-status");
+                status.textContent = message + " ";
+                const a = document.createElement("a");
+                a.href = "baewatch.html";
+                a.textContent = "Enter guest pass";
+                a.style.color = "#FFFFFF";
+                status.append(a);
+            }
+        }
+        function showFrame(s) {
+            if (!liveMode || shared !== s) return;
+            sharedProgress(s.mask);
+            $("stt-category").textContent = s.category ? sharedNames[s.category-1] + " ✓" : "Not selected";
+            $("stt-topic-number").textContent = s.topic ? "Topic " + s.topic + " ✓" : "Not selected";
+            if (s.stage === "category") {
+                resetWheel(sharedCategories(s.mask)); setStep(1);
+                setResult("Round " + s.round, "Let the tides decide.");
+                $("stt-status").textContent = "Live event · Waiting for the host to spin for a category.";
+            } else if (s.stage === "topic") {
+                resetWheel(sharedTopics(s.mask,s.category)); setStep(2);
+                setResult("Category selected", sharedNames[s.category-1]);
+                $("stt-status").textContent = "Live event · Waiting for the host to spin for a topic.";
+            } else {
+                const k=(s.category-1)*21+s.topic-1;
+                const before=s.mask.slice(0,k)+"0"+s.mask.slice(k+1);
+                resetWheel(sharedTopics(before,s.category));
+                const i = entries.findIndex(t=>t.number===s.topic);
+                if(i>=0) {
+                    rotation = (360-i*360/entries.length)%360;
+                    wheel.style.transform = "rotate("+rotation+"deg)";
+                }
+                setStep(0);
+                setResult(sharedNames[s.category-1]+" · Topic "+s.topic,s.text,true);
+                $("stt-status").textContent = countUsed(s.mask)===84
+                    ? "Live event · All 84 topics have been played!"
+                    : "Live event · Enjoy the conversation!";
+            }
+            lockGuestButton(s.stage==="complete" ? "Waiting for Next Round ♡" : "Waiting for Host ♒︎");
+            spinButton.hidden = hostOnly;
+        }
+        async function showLive(s, onAnimationEnd = () => {}) {
+            if (!s || s.stage==="offline") { personal(); return; }
+            if (shared && shared.eventId===s.eventId && shared.revision===s.revision && liveMode) return;
+            const old = liveMode ? shared : null;
+            cancel(); liveMode = true; shared = s;
+            spinButton.hidden = hostOnly;
+            const ticket = generation;
+            const adjacent=old && old.eventId===s.eventId && old.round===s.round && old.revision+1===s.revision;
+            const catSpin=adjacent && old.stage==="category" && s.stage==="topic";
+            const topicSpin=adjacent && old.stage==="topic" && s.stage==="complete";
+            if ((catSpin||topicSpin) && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                const options=catSpin?sharedCategories(old.mask):sharedTopics(old.mask,s.category);
+                const i=catSpin?options.findIndex(c=>c===byNumber(s.category)):options.findIndex(t=>t.number===s.topic);
+                if(i>=0) {
+                    resetWheel(options);
+                    setStep(catSpin?1:2);
+                    $("stt-category").textContent=catSpin?"Not selected":sharedNames[s.category-1]+" ✓";
+                    $("stt-topic-number").textContent="Not selected";
+                    setResult("Round "+s.round,catSpin?"Choosing a category…":"Choosing a topic…");
+                    $("stt-status").textContent="Live event · The host is spinning the wheel.";
+                    sharedProgress(old.mask);
+                    lockGuestButton("Spinning…");
+                    sharedBusy = true;
+                    await animateTo(i);
+                    if(ticket !== generation) return;
+                    if(catSpin) {
+                        $("stt-category").textContent=sharedNames[s.category-1]+" ✓";
+                        setResult("Category selected",sharedNames[s.category-1]);
+                        await delay(460);
+                    }
+                    if(ticket !== generation) return;
+                }
+            }
+            sharedBusy=false;
+            showFrame(s);
+            onAnimationEnd();
+        }
+        instance = { personal, unavailable, showLive, isAnimating:()=>sharedBusy };
+        if(hostOnly) idleHost("Checking host session…"); else startRound();
+        return instance;
     }
 
+    window.CattailTides = { mount: init };
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init, { once: true });
+        document.addEventListener("DOMContentLoaded", () => init(), { once: true });
     } else {
         init();
     }
