@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cattail | Event Control Center</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; background: #E96174;
+            color: #FFFFFF; font: 15px/1.5 Arial, Helvetica, sans-serif;
+        }
+        main { max-width: 1020px; margin: 0 auto; padding: 32px 22px 40px; }
+        [hidden] { display: none !important; }
+        .page-header { text-align: center; margin-bottom: 30px; }
+        .logo { width: 250px; max-width: 80%; height: auto; margin-bottom: 10px; }
+        h1 { margin: 0; font-size: 32px; }
+        h2 { color: #FFB875; font-size: 25px; margin: 0 0 16px; }
+        h3 { color: #FFB875; font-size: 15px; margin: 0 0 6px; }
+        p { margin: 0; overflow-wrap: anywhere; }
+        .card {
+            background: #B83250; border: 5px solid #92243E; border-radius: 10px;
+            padding: 23px; box-shadow: 0 6px 12px rgba(80,16,32,.35); min-width: 0;
+        }
+        .login-card { max-width: 540px; margin: 0 auto; }
+        .login-card form { display: flex; flex-direction: column; gap: 14px; }
+        label { color: #FFB875; font-weight: bold; }
+        input {
+            width: 100%; background: #FFFFFF; color: #92243E;
+            border: 2px solid #92243E; border-radius: 6px; padding: 14px;
+            font: 16px Arial, Helvetica, sans-serif;
+        }
+        button, .action-link {
+            display: inline-flex; justify-content: center; align-items: center;
+            background: #92243E; color: #FFFFFF; border: 2px solid #92243E;
+            border-radius: 6px; padding: 12px 18px; min-height: 44px;
+            text-align: center; text-decoration: none; cursor: pointer;
+            font: bold 15px/1.4 Arial, Helvetica, sans-serif;
+            transition: background-color .3s ease, color .3s ease, transform .3s ease;
+        }
+        button:not(:disabled):hover, .action-link:hover {
+            background: #FFB875; color: #92243E; transform: translateY(-3px);
+        }
+        button:not(:disabled):active, .action-link:active { transform: translateY(2px); }
+        button:disabled { opacity: .6; cursor: not-allowed; }
+        :focus-visible { outline: 3px solid #FFB875; outline-offset: 3px; }
+        .status { margin-top: 16px; font-size: 14px; }
+        .session {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 16px; flex-wrap: wrap; margin-bottom: 24px; padding: 15px 19px;
+        }
+        .connection { color: #FFB875; font-weight: bold; }
+        .session-note { font-size: 13px; margin-top: 4px; }
+        .grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
+        .module { display: flex; flex-direction: column; gap: 14px; }
+        .module h2 { margin: 0; }
+        .module .summary {
+            min-height: 104px; background: #92243E; border-radius: 6px; padding: 15px;
+        }
+        .module .summary strong { display: block; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
+        .module .summary p { margin-top: 5px; font-size: 14px; }
+        .module .summary h3 { font-size: 13px; }
+        .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+        .metric { border: 1px solid #92243E; border-radius: 6px; padding: 10px 12px; min-width: 0; }
+        .metric strong { display: block; font-size: 22px; color: #FFFFFF; line-height: 1.3; overflow-wrap: anywhere; }
+        .metric span { color: #FFB875; font-size: 13px; overflow-wrap: break-word; }
+        .module .action-link { margin-top: auto; width: 100%; }
+        .navigation { display: flex; justify-content: center; align-items: center; gap: 25px; flex-wrap: wrap; margin-top: 30px; }
+        .navigation .action-link {
+            border: 5px solid #92243E; background: #B83250; font-weight: normal;
+            box-shadow: 0 6px 12px rgba(80,16,32,.35);
+        }
+        .navigation .action-link:hover { background: #FFB875; }
+        .footer-logo { display: block; width: 250px; max-width: 80%; height: auto; margin: 30px auto 0; }
+        @media(max-width: 650px) {
+            main { padding: 24px 14px 32px; }
+            h1 { font-size: 26px; }
+            h2 { font-size: 22px; }
+            .card { padding: 18px 15px; }
+            .grid { grid-template-columns: minmax(0,1fr); gap: 22px; }
+            .session button { width: 100%; }
+            .navigation { flex-direction: column; gap: 30px; }
+            .navigation .action-link { width: 100%; max-width: 300px; }
+        }
+        @media(prefers-reduced-motion: reduce) {
+            button, .action-link { transition: none; }
+            button:hover, button:active, .action-link:hover, .action-link:active { transform: none; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header class="page-header">
+        <img class="logo" src="images/logo3.png" alt="Cattail">
+        <h1>Event Control Center</h1>
+    </header>
+
+    <section class="card login-card" id="login" aria-labelledby="login-title">
+        <h2 id="login-title">Administrator Sign In</h2>
+        <form id="login-form">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="username" required disabled>
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" required disabled>
+            <button type="submit" id="sign-in" disabled>Sign In ♡</button>
+        </form>
+        <p class="status" id="login-status" role="status" aria-live="polite">Connecting to Firebase…</p>
+    </section>
+
+    <div id="dashboard" hidden>
+        <section class="card session">
+            <div>
+                <p class="connection" id="connection" role="status" aria-live="polite">Connecting…</p>
+                <p class="session-note" id="session-note">Administrator session</p>
+            </div>
+            <button type="button" id="sign-out">Sign Out</button>
+        </section>
+
+        <div class="grid">
+            <section class="card module" aria-labelledby="waters-title">
+                <h2 id="waters-title">The Waters ♒︎</h2>
+                <div class="summary">
+                    <h3>Spin the Tides</h3>
+                    <strong id="waters-state">—</strong>
+                    <p id="waters-detail">—</p>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><strong id="waters-round">—</strong><span>Current round</span></div>
+                    <div class="metric"><strong id="waters-played">—</strong><span>Live topics played</span></div>
+                </div>
+                <a href="waters-admin.html" class="action-link">Host Spin the Tides ♒︎</a>
+            </section>
+
+            <section class="card module" aria-labelledby="shell-title">
+                <h2 id="shell-title">The Shell ♫</h2>
+                <div class="summary">
+                    <h3>Now Playing</h3>
+                    <strong id="shell-title-text">—</strong>
+                    <p id="shell-artist">—</p>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><strong id="shell-requests">—</strong><span>Pending requests</span></div>
+                    <div class="metric"><strong id="shell-voting">—</strong><span>Song voting</span></div>
+                </div>
+                <p id="shell-requests-status">Song requests: —</p>
+                <a href="shell-admin.html" class="action-link" id="shell-admin-link">Manage The Shell ♫</a>
+            </section>
+
+            <section class="card module" aria-labelledby="bae-title">
+                <h2 id="bae-title">The Bae Watch ♡</h2>
+                <div class="summary">
+                    <h3>Chat activity</h3>
+                    <strong id="bae-chat">—</strong>
+                    <p id="bae-breakouts">Breakouts: —</p>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><strong id="bae-online">—</strong><span>Guests online</span></div>
+                    <div class="metric"><strong id="bae-in-rooms">—</strong><span>Guests in breakouts</span></div>
+                </div>
+                <a href="baewatch-admin.html" class="action-link">Manage The Bae Watch ♡</a>
+            </section>
+
+            <section class="card module" aria-labelledby="passes-title">
+                <h2 id="passes-title">Guest Passes</h2>
+                <div class="summary">
+                    <h3>Event access</h3>
+                    <strong id="passes-mode">—</strong>
+                    <p id="passes-detail">—</p>
+                </div>
+                <div class="metric"><strong id="passes-configured">—</strong><span>Pass version configured</span></div>
+                <a href="guest-pass-admin.html" class="action-link" id="pass-admin-link">Manage Guest Passes</a>
+            </section>
+        </div>
+    </div>
+
+    <nav class="navigation" aria-label="Public site navigation">
+        <a href="index.html" class="action-link">Return to Shore ⚓︎</a>
+    </nav>
+    <img src="images/footer.png" alt="" class="footer-logo">
+</main>
+
+<script type="module">
+    // Reuse the existing Bae Watch / Waters / Guest Pass admin sign-in.
+    // This page only reads database data. All event changes remain in the existing dashboards.
+    const firebaseConfig = {
+        apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
+        authDomain: "cattail-events-by-7-of-summers.firebaseapp.com",
+        databaseURL: "https://cattail-events-by-7-of-summers-default-rtdb.firebaseio.com",
+        projectId: "cattail-events-by-7-of-summers",
+        storageBucket: "cattail-events-by-7-of-summers.firebasestorage.app",
+        messagingSenderId: "429798304094",
+        appId: "1:429798304094:web:3b4774cf4eb99643bc87cf",
+        measurementId: "G-0YBBVS0RGG"
+    };
+    const ADMIN_UID = "P7fL7YRtZZccVfXiQRvzKtNfso23";
+    const SDK = "https://www.gstatic.com/firebasejs/11.10.0/";
+    const $ = id => document.getElementById(id);
+    const put = (id,value) => { $(id).textContent = String(value); };
+    const entries = value => Object.entries(value && typeof value === "object" ? value : {});
+    const CATEGORIES = ["Icebreakers", "Dive Deeper", "School Me", "The Reef"];
+    const NODES = {
+        live: "waters/live",
+        playing: "shell/nowPlaying",
+        shellSettings: "shell/settings",
+        requests: "shell/requests",
+        baeSettings: "baewatch/settings",
+        presence: "baewatch/presence",
+        rooms: "baewatch/rooms",
+        members: "baewatch/members",
+        banned: "baewatch/bannedUsers",
+        access: "eventAccess/status"
+    };
+    const FIELDS = [
+        "waters-state","waters-detail","waters-round","waters-played",
+        "shell-title-text","shell-artist","shell-requests","shell-voting",
+        "bae-chat","bae-breakouts","bae-online","bae-in-rooms",
+        "passes-mode","passes-detail","passes-configured"
+    ];
+    let data = {}, loaded = new Set(), errors = new Set();
+    let admin = null, connected = false, authReady = false, busy = false;
+    let readGeneration = 0, authGeneration = 0;
+    let unsubscribeConnection = null, subscriptions = [];
+    let loginMessage = "";
+
+    function resetValues() {
+        for (const id of FIELDS) put(id, "—");
+        put("shell-requests-status","Song requests: —");
+    }
+    function has(...keys) { return keys.every(key => loaded.has(key) && !errors.has(key)); }
+    function unavailable(...keys) { return keys.some(key => errors.has(key)); }
+    const display = (key,value) => has(key) ? value : unavailable(key) ? "Unavailable" : "—";
+    function toggleState(value, defaultEnabled = false) {
+        return (defaultEnabled ? value !== false : value === true) ? "Open" : "Closed";
+    }
+    function render() {
+        resetValues();
+        if (!admin || !connected) {
+            put("connection", admin ? "● Offline — data paused" : "Connecting…");
+            put("session-note", "Administrator session");
+            return;
+        }
+        if (errors.size) {
+            put("connection","● Connected — some data unavailable");
+            put("session-note","Check the published Firebase rules or reload this page.");
+        } else if (loaded.size === Object.keys(NODES).length) {
+            put("connection","● Connected to Firebase");
+            put("session-note","Live event overview");
+        } else {
+            put("connection","● Connected — loading event data");
+            put("session-note","Administrator session");
+        }
+
+        if(has("live")) {
+            const s=data.live;
+            if(!s || s.stage==="offline") {
+                put("waters-state","Personal mode");
+                put("waters-detail","No live round is active.");
+                put("waters-round","—");
+                put("waters-played","0 / 84");
+            } else if(["category","topic","complete"].includes(s.stage)
+                && Number.isInteger(s.round) && typeof s.mask==="string" && /^[01]{84}$/.test(s.mask)) {
+                put("waters-state",s.stage==="category" ? "Live · Category spin" :
+                    s.stage==="topic" ? "Live · Topic spin" : "Live · Conversation");
+                put("waters-detail", s.stage==="category" ? "Waiting for the category spin."
+                    : s.stage==="topic" ? (CATEGORIES[s.category-1] || "Category selected")
+                    : (typeof s.text==="string" ? s.text : "Topic selected"));
+                put("waters-round",s.round);
+                put("waters-played",Array.from(s.mask).filter(bit=>bit==="1").length+" / 84");
+            } else {
+                put("waters-state","State unavailable");
+                put("waters-detail","Check the Waters host dashboard.");
+            }
+        } else if(unavailable("live")) put("waters-state","Unavailable");
+
+        if(has("playing")) {
+            put("shell-title-text",data.playing?.title || "Nothing playing yet");
+            put("shell-artist",data.playing?.artist || "");
+        } else if(unavailable("playing")) put("shell-title-text","Unavailable");
+        put("shell-requests",display("requests",entries(data.requests).length));
+        put("shell-voting",display("shellSettings",toggleState(data.shellSettings?.votingEnabled,true)));
+        put("shell-requests-status","Song requests: "+display("shellSettings",toggleState(data.shellSettings?.requestsEnabled,true)));
+
+        put("bae-chat",display("baeSettings",data.baeSettings?.chatEnabled===true?"Chat open":"Chat closed"));
+        put("bae-breakouts","Breakouts: "+display("baeSettings",toggleState(data.baeSettings?.breakoutRoomsEnabled)));
+        if(has("presence","banned")) {
+            const online=entries(data.presence).filter(([uid,connections])=>
+                data.banned?.[uid]!==true && entries(connections).length>0);
+            put("bae-online",online.length);
+        } else if(unavailable("presence","banned")) put("bae-online","Unavailable");
+        if(has("presence","banned","rooms","members","baeSettings")) {
+            const inRooms=new Set();
+            if(data.baeSettings?.breakoutRoomsEnabled===true) {
+                for(const [roomId,room] of entries(data.rooms)) {
+                    if(roomId==="main-lounge" || room?.active!==true) continue;
+                    const permanent=["shallows","deep-end","cove","lagoon"].includes(roomId);
+                    const cap=permanent?6:room.capacity;
+                    if(!Number.isInteger(cap)||cap<2||cap>10)continue;
+                    for(const [slot,seat] of entries(data.members?.[roomId])) {
+                        if(!/^s(?:[1-9]|10)$/.test(slot)||Number(slot.slice(1))>cap)continue;
+                        if(seat?.uid && seat?.connectionId && data.banned?.[seat.uid]!==true &&
+                            data.presence?.[seat.uid]?.[seat.connectionId]) inRooms.add(seat.uid);
+                    }
+                }
+            }
+            put("bae-in-rooms",inRooms.size);
+        } else if(unavailable("presence","banned","rooms","members","baeSettings")) put("bae-in-rooms","Unavailable");
+
+        if(has("access")) {
+            const required=data.access?.enabled===true;
+            put("passes-mode",required?"Pass required":"Open access");
+            put("passes-detail",required?"Guests need a valid event pass for protected features.":"Protected features do not currently require an event pass.");
+            const configured=typeof data.access?.version==="string" && /^[a-f0-9]{32}$/.test(data.access.version);
+            put("passes-configured",configured?"Yes":"No");
+        } else if(unavailable("access")) put("passes-mode","Unavailable");
+    }
+
+    function stopReads() {
+        readGeneration++;
+        subscriptions.splice(0).forEach(off=>off());
+        data={}; loaded.clear(); errors.clear();
+    }
+    function configureLogin(message) {
+        $("login").hidden=false;
+        $("dashboard").hidden=true;
+        $("email").disabled=$("password").disabled=$("sign-in").disabled=!authReady||busy;
+        $("sign-in").textContent=busy?"Signing In…":"Sign In ♡";
+        put("login-status",message);
+    }
+
+    async function main() {
+        const [appSDK, authSDK, dbSDK]=await Promise.all([
+            import(SDK+"firebase-app.js"),
+            import(SDK+"firebase-auth.js"),
+            import(SDK+"firebase-database.js")
+        ]);
+        const app=appSDK.getApps().find(a=>a.name==="cattail-bae-admin") ||
+            appSDK.initializeApp(firebaseConfig,"cattail-bae-admin");
+        const auth=authSDK.getAuth(app);
+        const db=dbSDK.getDatabase(app);
+        function startReads() {
+            stopReads();
+            const generation=readGeneration;
+            for(const [key,path] of Object.entries(NODES)) {
+                const off=dbSDK.onValue(dbSDK.ref(db,path),snap=>{
+                    if(generation!==readGeneration || !connected || admin?.uid!==ADMIN_UID)return;
+                    data[key]=snap.val();
+                    loaded.add(key); errors.delete(key); render();
+                },()=>{
+                    if(generation!==readGeneration || admin?.uid!==ADMIN_UID)return;
+                    delete data[key]; loaded.delete(key); errors.add(key); render();
+                });
+                subscriptions.push(off);
+            }
+            render();
+        }
+        function endSession() {
+            authGeneration++;
+            if(unsubscribeConnection)unsubscribeConnection();
+            unsubscribeConnection=null;
+            connected=false; admin=null; stopReads();
+            $("dashboard").hidden=true;
+            resetValues();
+            dbSDK.goOffline(db);
+        }
+        function startSession(user) {
+            endSession(); admin=user;
+            $("login").hidden=true; $("dashboard").hidden=false;
+            $("sign-out").disabled=false;
+            const generation=authGeneration;
+            dbSDK.goOnline(db);
+            unsubscribeConnection=dbSDK.onValue(dbSDK.ref(db,".info/connected"),snap=>{
+                if(generation!==authGeneration || admin?.uid!==ADMIN_UID)return;
+                const next=snap.val()===true;
+                if(next && !connected){connected=true;startReads();}
+                else if(!next){connected=false;stopReads();render();}
+            },()=>{
+                if(generation!==authGeneration)return;
+                connected=false;stopReads();render();
+            });
+            render();
+        }
+        authSDK.onAuthStateChanged(auth,async user=>{
+            if(user?.uid===ADMIN_UID) {
+                loginMessage="";
+                startSession(user);
+            } else {
+                endSession();
+                if(user) {
+                    loginMessage="This account is not an administrator.";
+                    configureLogin(loginMessage);
+                    try { await authSDK.signOut(auth); } catch(_) {}
+                }
+                configureLogin(loginMessage || (authReady?"Sign in with your existing Cattail administrator account.":"Checking administrator session…"));
+            }
+        },()=>{
+            endSession(); authReady=false;
+            configureLogin("Authentication failed. Refresh to try again.");
+        });
+        await authSDK.setPersistence(auth,authSDK.browserSessionPersistence);
+        authReady=true;
+        if(!admin)configureLogin(loginMessage || "Sign in with your existing Cattail administrator account.");
+
+        $("login-form").addEventListener("submit",async event=>{
+            event.preventDefault();
+            if(!authReady||busy)return;
+            busy=true; loginMessage="";
+            configureLogin("Signing in…");
+            try {
+                const result=await authSDK.signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);
+                if(result.user.uid!==ADMIN_UID) {
+                    loginMessage="This account is not an administrator.";
+                    await authSDK.signOut(auth);
+                }
+            } catch(_) { loginMessage="Unable to sign in. Check your email and password."; }
+            finally {
+                $("password").value="";
+                busy=false;
+                if(!admin)configureLogin(loginMessage || "Sign in with your existing administrator account.");
+            }
+        });
+        $("sign-out").addEventListener("click",async()=>{
+            $("sign-out").disabled=true;
+            try { loginMessage=""; await authSDK.signOut(auth); }
+            catch(_) { $("sign-out").disabled=false; put("session-note","Unable to sign out. Try again."); }
+        });
+    }
+    main().catch(()=>{
+        authReady=false;
+        configureLogin("Unable to initialize Firebase. Check your connection and refresh.");
+    });
+</script>
+</body>
+</html>
