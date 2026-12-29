@@ -1,0 +1,89 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cattail | Spin the Tides Admin</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #E96174; color: #FFFFFF; font: 15px/1.5 Arial, Helvetica, sans-serif; }
+        main { width: 100%; max-width: 1040px; margin: auto; padding: 30px 20px; }
+        header.page-header { text-align: center; margin-bottom: 24px; }
+        .logo { width: 250px; max-width: 90%; height: auto; }
+        h1 { color: #FFFFFF; font-size: 28px; margin: 12px 0 0; }
+        .host-card { background: #B83250; border: 5px solid #92243E; border-radius: 10px; padding: 25px; box-shadow: 0 6px 12px rgba(80,16,32,.35); }
+        .host-card h2 { color: #FFB875; font-size: 24px; margin: 0 0 16px; }
+        form { display: flex; flex-direction: column; gap: 12px; }
+        label { color: #FFB875; font-weight: bold; }
+        input { width: 100%; padding: 14px; border: 2px solid #92243E; border-radius: 6px; color: #92243E; background: #FFFFFF; font: 16px Arial, sans-serif; }
+        .host-card button, .navigation a {
+            border: 2px solid #92243E; border-radius: 6px;
+            background: #92243E; color: #FFFFFF; padding: 14px 20px;
+            font: bold 15px Arial, sans-serif; cursor: pointer;
+            transition: background-color .3s, color .3s, transform .3s;
+        }
+        .host-card button:not(:disabled):hover, .navigation a:hover { background: #FFB875; color: #92243E; transform: translateY(-3px); }
+        .host-card button:disabled { opacity: .65; cursor: not-allowed; }
+        #lt-controls { display: flex; flex-wrap: wrap; gap: 14px; }
+        #lt-action { flex: 1 1 100%; }
+        #lt-host-note { margin: 18px 0 0; }
+        #lt-history { margin-top: 20px; border-top: 1px solid #92243E; padding-top: 14px; }
+        #lt-history summary { color: #FFB875; font-weight: bold; cursor: pointer; }
+        #lt-history-list { max-height: 260px; overflow-y: auto; padding-left: 24px; }
+        #lt-history-list li { margin-bottom: 8px; }
+        [hidden] { display: none !important; }
+        .navigation { display: flex; flex-wrap: wrap; justify-content: center; gap: 26px; margin-top: 30px; }
+        .navigation a { text-decoration: none; background: #B83250; border-width: 5px; text-align: center; }
+        :focus-visible { outline: 3px solid #FFB875; outline-offset: 4px; }
+        @media (max-width: 650px) {
+            main { padding: 24px 14px; }
+            .host-card { padding: 18px 14px; }
+            #lt-controls button, .navigation a { width: 100%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .host-card button, .navigation a { transition: none; }
+            .host-card button:hover, .navigation a:hover { transform: none; }
+        }
+    </style>
+</head>
+<body data-tides-host>
+    <main>
+        <header class="page-header">
+            <img src="images/logo3.png" class="logo" alt="Cattail">
+            <h1>Spin the Tides | Host Dashboard</h1>
+        </header>
+
+        <section class="host-card" id="host-setup-note" role="status">Loading the Waters wheel and topics…</section>
+        <div id="host-wheel"></div>
+
+        <section class="host-card">
+            <h2>Host Controls</h2>
+            <form id="lt-login" hidden>
+                <label for="lt-email">Administrator email</label>
+                <input id="lt-email" type="email" autocomplete="username" required>
+                <label for="lt-password">Password</label>
+                <input id="lt-password" type="password" autocomplete="current-password" required>
+                <button type="submit" id="lt-signin" disabled>Sign in as host ♡</button>
+            </form>
+            <div id="lt-controls" hidden>
+                <button type="button" id="lt-action" disabled>Connecting…</button>
+                <button type="button" id="lt-end" hidden>End Live Event</button>
+                <button type="button" id="lt-signout">Sign Out</button>
+            </div>
+            <p id="lt-host-note" role="status" aria-live="polite">Checking host session…</p>
+            <details id="lt-history" hidden>
+                <summary id="lt-history-title">Played topics (0/84)</summary>
+                <p id="lt-history-empty">No topics played in this event yet.</p>
+                <ul id="lt-history-list"></ul>
+            </details>
+        </section>
+
+        <nav class="navigation" aria-label="Navigation">
+            <a href="baewatch-admin.html">Return to Bae Watch Admin ♡</a>
+            <a href="waters.html">View The Waters ♒︎</a>
+        </nav>
+    </main>
+    <script src="spin-the-tides.js?v=2" defer></script>
+    <script type="module" src="spin-the-tides-live.js?v=2"></script>
+</body>
+</html>
