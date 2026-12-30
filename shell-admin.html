@@ -443,6 +443,49 @@
 
             .action-buttons button {
                 flex: 1;
+
+                /* Control Center Navigation */
+
+.control-center-navigation {
+    display: flex;
+    justify-content: center;
+    margin-top: 40px;
+    margin-bottom: 30px;
+}
+
+.control-center-button {
+    display: inline-block;
+    background-color: #B83250;
+    color: #FFFFFF;
+    padding: 14px 32px;
+    border: 5px solid #92243E;
+    border-radius: 6px;
+    box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
+    text-decoration: none;
+    text-align: center;
+    font-size: 15px;
+
+    transition: background-color 0.3s ease,
+                transform 0.3s ease,
+                box-shadow 0.3s ease;
+}
+
+.control-center-button:hover {
+    background-color: #A92D49;
+    color: #FFFFFF;
+    transform: translateY(-3px);
+    box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
+}
+
+.control-center-button:active {
+    transform: translateY(2px);
+}
+
+@media (max-width: 650px) {
+    .control-center-button {
+        width: 100%;
+        max-width: 300px;
+    
             }
 
         }
