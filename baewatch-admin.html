@@ -72,48 +72,71 @@
         @media (max-width: 370px) { .setting { align-items: stretch; flex-direction: column; } .setting button { align-self: start; } }
 
         /* Control Center Navigation */
+        .control-center-navigation {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            margin: 0 auto 30px;
+        }
 
-.control-center-navigation {
-    display: flex;
-    justify-content: center;
-    margin-top: 40px;
-    margin-bottom: 30px;
-}
+        .control-center-button {
+            display: inline-block;
+            box-sizing: border-box;
+            background-color: #B83250;
+            color: #FFFFFF;
+            padding: 14px 32px;
+            border: 5px solid #92243E;
+            border-radius: 6px;
+            box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
+            text-decoration: none;
+            text-align: center;
+            font: 15px/1.4 Arial, Helvetica, sans-serif;
+            max-width: 100%;
+            transition: background-color 0.3s ease,
+                        color 0.3s ease,
+                        transform 0.3s ease,
+                        box-shadow 0.3s ease;
+        }
 
-.control-center-button {
-    display: inline-block;
-    background-color: #B83250;
-    color: #FFFFFF;
-    padding: 14px 32px;
-    border: 5px solid #92243E;
-    border-radius: 6px;
-    box-shadow: 0 6px 12px rgba(80, 16, 32, 0.35);
-    text-decoration: none;
-    text-align: center;
-    font-size: 15px;
+        .control-center-button:visited {
+            color: #FFFFFF;
+        }
 
-    transition: background-color 0.3s ease,
-                transform 0.3s ease,
-                box-shadow 0.3s ease;
-}
+        .control-center-button:hover {
+            background-color: #A92D49;
+            color: #FFFFFF;
+            transform: translateY(-3px);
+            box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
+        }
 
-.control-center-button:hover {
-    background-color: #A92D49;
-    color: #FFFFFF;
-    transform: translateY(-3px);
-    box-shadow: 0 9px 18px rgba(80, 16, 32, 0.45);
-}
+        .control-center-button:active {
+            transform: translateY(2px);
+        }
 
-.control-center-button:active {
-    transform: translateY(2px);
-}
+        .control-center-button:focus-visible {
+            outline: 3px solid #FFB875;
+            outline-offset: 4px;
+        }
 
-@media (max-width: 650px) {
-    .control-center-button {
-        width: 100%;
-        max-width: 300px;
-    }
-}
+        @media (max-width: 650px) {
+            .control-center-button {
+                width: 100%;
+                max-width: 300px;
+                padding: 14px 20px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .control-center-button {
+                transition: none;
+            }
+
+            .control-center-button:hover,
+            .control-center-button:active {
+                transform: none;
+            }
+        }
     </style>
 </head>
 <body>
@@ -123,6 +146,12 @@
             <h1>The Bae Watch Admin</h1>
             <p>Manage the waters. Keep the conversations welcoming.</p>
         </header>
+
+        <!-- Return to Control Center -->
+        <nav class="control-center-navigation" aria-label="Event administration">
+            <a href="event-control.html" class="control-center-button">Return to Control Center ♒︎</a>
+        </nav>
+
 
         <section id="login-panel" class="card login-card" aria-labelledby="login-title">
             <h2 id="login-title">Administrator Login</h2>
@@ -213,17 +242,7 @@
         </section>
         <img class="footer-image" src="images/footer.png" alt="">
 
-        <!-- Return to Control Center -->
-
-<div class="control-center-navigation">
-
-    <a href="event-control.html"
-       class="control-center-button">
-        Return to Control Center ♒︎
-    </a>
-
-</div>
-    </main>
+</main>
     <script>
         window.setTimeout(() => {
             const status = document.getElementById("login-status");
