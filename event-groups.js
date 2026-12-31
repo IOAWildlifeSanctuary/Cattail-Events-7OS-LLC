@@ -97,7 +97,7 @@ function assignmentFor(round,groups,timestamp) {
         members[uid]={eventId:round.eventId,round:round.round,group:index+1,size:group.length};
     }));
     return {info:{eventId:round.eventId,round:round.round,groupCount:groups.length,
-        participantCount:Object.keys(members).length,createdAt:timestamp},members};
+      participantCount:Object.keys(members).length,createdAt:timestamp},members:{...members}};
 }
 function validInfo(info) {
     return isObject(info)&&typeof info.eventId==="string"&&ID.test(info.eventId)&&controlled(info.round)&&
