@@ -1,4 +1,4 @@
-// CATTAIL | Phase 8F – private event group conversations.
+// CATTAIL | Phase 8G – private event group conversations.
 // Save as event-group-room.js; used only on baewatch-group.html.
 const CONFIG = {
     apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
@@ -33,7 +33,7 @@ function roomFor(info,member,round) {
     if(!sameRound(info,round)||!sameRound(member,round)||!CONTROLLED.includes(round.round)||
        !Number.isInteger(info.groupCount)||!Number.isInteger(member.group)||
        member.group<1||member.group>info.groupCount||
-       !Number.isInteger(member.size)||member.size<2||member.size>([3,8].includes(round.round)?6:3))return null;
+       !Number.isInteger(member.size)||member.size<1||member.size>([3,8].includes(round.round)?6:3))return null;
     return {eventId:round.eventId,round:round.round,group:member.group,size:member.size,
         roundKey:"r"+round.round,groupKey:"g"+member.group,
         path:"messages/"+round.eventId+"/r"+round.round+"/g"+member.group};
@@ -86,7 +86,7 @@ async function main(){
         const paths={ban:"baewatch/bannedUsers/"+uid,info:"eventGroups/current/info",
             member:"eventGroups/current/members/"+uid,settings:"baewatch/settings",
             profile:"baewatch/profiles/"+uid,chatRate:ROOT+"/chatRate/"+uid,
-            reactionRate:ROOT+"/reactionRate/"+uid,topic:"waters/live"};
+            reactionRate:ROOT+"/reactionRate/"+uid};
         for(const [key,path] of Object.entries(paths)){
             if(g!==protectedGen)break;
             protectedOff.push(listen(path,value=>{
@@ -95,7 +95,6 @@ async function main(){
             },error=>{
                 if(g!==protectedGen)return;
                 diagnostic(key,error);
-                if(key==="topic"){state.topic=null;seen.add(key);render();return;}
                 failed=true;closeRoom();render();
             }));
         }
@@ -182,15 +181,17 @@ async function main(){
             ?roomFor(state.info,state.member,r):null;
         if(room&&(!next||room.path!==next.path))closeRoom();
         if(next&&!room)openRoom(next);
+        else if(next&&room?.path===next.path)room.size=next.size;
         if(room&&roomReady&&!roomFailed){
             put("gr-title","Group "+room.group+" ♡");put("gr-round","Round "+room.round+" · "+ROUNDS[room.round-1]);
-            put("gr-size",room.size+" assigned guests");hide("gr-room",false);
+            put("gr-size",room.size+" assigned "+(room.size===1?"guest":"guests"));hide("gr-room",false);
             const hasName=typeof state.profile?.displayName==="string"&&!!state.profile.displayName;
-            hide("gr-profile",hasName);const topic=state.topic;
-            const showTopic=topic?.stage==="complete"&&typeof topic.text==="string"&&!!topic.text;
-            hide("gr-topic",!showTopic);put("gr-topic-text",showTopic?topic.text:"");
+            hide("gr-profile",hasName);const topic=state.info?.topic;
+            const showTopic=typeof topic?.text==="string"&&!!topic.text;
+            hide("gr-topic",false);put("gr-topic-text",showTopic?topic.text:"Waiting for the host to publish this round’s topic.");
+            $("gr-topic").querySelector("h3").textContent="This round’s discussion topic";
             put("gr-status",state.settings?.chatEnabled!==true?"Chat is currently closed by the host.":!hasName?
-                "Choose your display name to join the conversation.":"You're in your assigned private group.");
+                "Choose your display name to join the conversation.":"You're in your assigned group. Guests joining this room can read its earlier messages.");
         }else{
             hide("gr-room",true);put("gr-title","Your Event Group");put("gr-size","");
             put("gr-round",r?"Round "+r.round+" · "+ROUNDS[r.round-1]:"Waiting for the event");
