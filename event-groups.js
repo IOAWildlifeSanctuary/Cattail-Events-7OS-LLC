@@ -1,4 +1,4 @@
-// CATTAIL | Phase 8E — cross-page presence and private group assignments.
+// CATTAIL | Phase 8G — advanced event group management.
 // Save as event-groups.js. Load alongside, NOT instead of, event-timer.js.
 // Host: data-cattail-groups-host. Guest pages: no host attribute.
 const CONFIG = {
@@ -101,13 +101,167 @@ function assignmentFor(round,groups,timestamp) {
 }
 function validInfo(info) {
     return isObject(info)&&typeof info.eventId==="string"&&ID.test(info.eventId)&&controlled(info.round)&&
-        isInteger(info.participantCount,2,MAX_GUESTS)&&isInteger(info.groupCount,1,Math.floor(info.participantCount/2))&&
+        isInteger(info.participantCount,0,MAX_GUESTS)&&isInteger(info.groupCount,1,250)&&
         Number.isFinite(info.createdAt);
 }
 function validMember(member,info) {
     return validInfo(info)&&sameRound(member,info)&&isInteger(member.group,1,info.groupCount)&&
-        isInteger(member.size,2,[3,8].includes(info.round)?6:3);
+        isInteger(member.size,1,[3,8].includes(info.round)?6:3);
 }
+const OFFLINE_GRACE=90000;
+const capFor=round=>[3,8].includes(round)?6:[4,9].includes(round)?3:2;
+const isPairRound=round=>[2,5,6,10,11].includes(round);
+const groupMap=members=>{
+    const map=new Map();
+    for(const [uid,m] of Object.entries(members||{})){
+        if(!map.has(m.group))map.set(m.group,[]);
+        map.get(m.group).push(uid);
+    }
+    return map;
+};
+const clone=value=>JSON.parse(JSON.stringify(value||{}));
+function remember(history,record){
+    const h=clone(history);
+    if(!record?.info||!controlled(record.info.round))return h;
+    const key="r"+record.info.round;
+    for(const [group,uids] of groupMap(record.members)){
+        const g="g"+group;
+        h[key]??={};h[key][g]??={};
+        for(const uid of uids)h[key][g][uid]=true;
+    }
+    return h;
+}
+function pairScores(history){
+    const counts=new Map();
+    const key=(a,b)=>a<b?JSON.stringify([a,b]):JSON.stringify([b,a]);
+    for(const groups of Object.values(history||{})){
+        for(const members of Object.values(groups||{})){
+            const uids=Object.keys(members||{});
+            for(let i=0;i<uids.length;i++)for(let j=i+1;j<uids.length;j++){
+                const k=key(uids[i],uids[j]);counts.set(k,(counts.get(k)||0)+1);
+            }
+        }
+    }
+    return (a,b)=>counts.get(key(a,b))||0;
+}
+function betterPlan(uids,round,history,choose=randomIndex){
+    if(!isPairRound(round))return groupPlan(uids,round,choose);
+    const pool=[...new Set(uids)],n=pool.length;
+    if(n<2||n>MAX_GUESTS)return [];
+    for(let i=n-1;i>0;i--){const j=choose(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
+    const score=pairScores(history),groups=[];
+    while(pool.length){
+        const size=pool.length===3?3:2,group=[pool.pop()];
+        while(group.length<size){
+            let best=0,cost=Infinity;
+            for(let i=0;i<pool.length;i++){
+                const value=group.reduce((sum,uid)=>sum+score(uid,pool[i]),0);
+                if(value<cost){cost=value;best=i;}
+            }
+            group.push(pool.splice(best,1)[0]);
+        }
+        groups.push(group);
+    }
+    // Local exchange pass lowers total repeat encounters without breaking room sizes.
+    const pairCost=g=>g.reduce((sum,a,i)=>sum+g.slice(i+1).reduce((v,b)=>v+score(a,b),0),0);
+    for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
+        const a=groups[i],b=groups[j];
+        let old=pairCost(a)+pairCost(b);
+        if(old===0)continue;
+        for(let x=0;x<a.length;x++)for(let y=0;y<b.length;y++){
+            [a[x],b[y]]=[b[y],a[x]];
+            const cost=pairCost(a)+pairCost(b);
+            if(cost<old)old=cost;else [a[x],b[y]]=[b[y],a[x]];
+        }
+    }
+    return groups;
+}
+function withHistory(record,history,lastSpin){
+    const result={...record,history:remember(history,record)};
+    if(lastSpin)result.lastSpin=lastSpin;
+    if(!Object.keys(result.history).length)delete result.history;
+    return result;
+}
+function freshRecord(existing,r,uids,timestamp){
+    const sameEvent=existing?.info?.eventId===r.eventId;
+    const history=sameEvent?remember(existing.history,existing):{};
+    const plan=betterPlan(uids,r.round,history);
+    if(!plan.length)return null;
+    return withHistory(assignmentFor(r,plan,timestamp),history,sameEvent?existing.lastSpin:null);
+}
+function normalize(record,history){
+    const groups=groupMap(record.members);
+    const members={};
+    for(const [group,uids] of groups)for(const uid of uids)members[uid]={
+        eventId:record.info.eventId,round:record.info.round,group,size:uids.length
+    };
+    return withHistory({...record,info:{...record.info,participantCount:Object.keys(members).length},members},history,record.lastSpin);
+}
+function reconcile(existing,online,release,choose=randomIndex){
+    const r=clone(existing),history=remember(r.history,r),members=r.members??={};
+    let changed=false;
+    for(const uid of Object.keys(members))if(release.has(uid)&&!online.has(uid)){delete members[uid];changed=true;}
+    const groups=groupMap(members),cap=capFor(r.info.round),round=r.info.round;
+    const waiting=[...online].filter(uid=>!Object.hasOwn(members,uid));
+    for(let i=waiting.length-1;i>0;i--){const j=choose(i+1);[waiting[i],waiting[j]]=[waiting[j],waiting[i]];}
+    const add=(uid,group)=>{
+        members[uid]={eventId:r.info.eventId,round,group,size:1};
+        if(!groups.has(group))groups.set(group,[]);
+        groups.get(group).push(uid);changed=true;
+    };
+    let available=MAX_GUESTS-Object.keys(members).length;
+    // Do not reuse emptied room numbers. Take only vacant seats in live rooms.
+    // Pair rounds preserve existing pairs/trios; only a lone guest gets a partner.
+    const candidates=()=>[...groups].filter(([_,uids])=>uids.length<cap&&uids.some(uid=>online.has(uid)))
+        .sort((a,b)=>a[1].length-b[1].length||a[0]-b[0]);
+    const score=pairScores(history);
+    while(waiting.length&&available>0){
+        const options=candidates();if(!options.length)break;
+        const [group,uids]=options[0];
+        let chosen=0;
+        if(isPairRound(round)){
+            let least=Infinity;
+            for(let i=0;i<waiting.length;i++){
+                const cost=uids.reduce((s,uid)=>s+score(uid,waiting[i]),0);
+                if(cost<least){least=cost;chosen=i;}
+            }
+        }
+        add(waiting.splice(chosen,1)[0],group);available--;
+    }
+    // Brand-new rooms start with at least two guests; new rooms get unused IDs.
+    // Balance a whole batch when there are more arrivals than one room can hold.
+    if(waiting.length>=2&&available>=2&&r.info.groupCount<250){
+        const batch=waiting.slice(0,available);
+        const plan=betterPlan(batch,round,history,choose);
+        for(const party of plan){
+            if(r.info.groupCount>=250)break;
+            const group=++r.info.groupCount;
+            for(const uid of party)add(uid,group);
+        }
+    }
+    return changed?normalize(r,history):null;
+}
+function moveGuest(existing,uid,destination,online){
+    if(!online.has(uid)||!existing.members?.[uid])return null;
+    const r=clone(existing),source=r.members[uid].group;
+    if(source===destination)return null;
+    const occupants=groupMap(r.members).get(destination);
+    if(!occupants?.some(id=>online.has(id))||occupants.length>=capFor(r.info.round))return null;
+    const history=remember(r.history,r);
+    r.members[uid].group=destination;
+    return normalize(r,history);
+}
+function usableSpin(spin,record){
+    return spin?.stage==="complete"&&typeof spin.text==="string"&&spin.text.trim().length>0&&spin.text.length<=500&&
+        ID.test(spin.eventId||"")&&isInteger(spin.revision,1,1000000000000)&&
+        !(record?.lastSpin?.eventId===spin.eventId&&record.lastSpin.revision===spin.revision);
+}
+function publishTopic(existing,spin,timestamp){
+    if(!usableSpin(spin,existing))return null;
+    const topic={text:spin.text,eventId:spin.eventId,revision:spin.revision,publishedAt:timestamp};
+    return {...existing,info:{...existing.info,topic},lastSpin:{eventId:spin.eventId,revision:spin.revision}};
+}
+
 async function init() {
     if(document.getElementById("cattail-event-groups"))return;
     const host=!!document.querySelector("script[data-cattail-groups-host]");
@@ -136,6 +290,14 @@ async function init() {
 #cattail-event-groups .cg-room-link:focus-visible,#cattail-group-notice .cg-room-link:focus-visible{outline:3px solid #FFB875;outline-offset:3px}
 #cattail-event-groups button:disabled{opacity:.55;cursor:not-allowed}
 #cattail-event-groups button:focus-visible,#cattail-group-notice button:focus-visible{outline:3px solid #FFB875;outline-offset:3px}
+#cg-manage{margin-top:16px;padding-top:14px;border-top:2px solid #92243E;text-align:left}
+#cg-manage h3{color:#FFB875;font-size:17px;margin:12px 0 6px}
+#cg-manage .cg-roster-item{background:#92243E;border-radius:6px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+#cg-manage .cg-roster-item strong{color:#FFB875}
+#cg-manage #cg-roster{max-height:360px;overflow-y:auto}
+#cg-manage .cg-move-fields{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#cg-manage select{padding:12px;border:2px solid #92243E;border-radius:6px;background:#fff;color:#61172B;font:15px Arial,sans-serif;max-width:100%;min-width:0;flex:1 1 180px}
+#cg-manage .cg-topic{background:#92243E;border-radius:6px;padding:10px;margin:8px 0}
 #cattail-group-notice{position:fixed;bottom:16px;right:16px;width:min(420px,calc(100% - 32px));z-index:9999;margin:0;max-height:calc(100dvh - 32px);overflow:auto}
 body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none!important}
 @media(max-width:650px){#cattail-event-groups,#cattail-group-notice{padding:14px} #cattail-group-notice button{width:100%}}
@@ -156,6 +318,24 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
             <p id="cg-round">Waiting for event timer…</p>
             <p id="cg-message" role="status">Connecting to attendance…</p>
             <button id="cg-assign" type="button" disabled hidden>Assign Groups Now ♡</button>
+        </div>
+        <div id="cg-manage" hidden>
+            <h3>Group occupancy</h3>
+            <p id="cg-room-count"></p>
+            <div id="cg-roster"></div>
+            <p id="cg-waiting"></p>
+            <button id="cg-place" type="button">Fill Available Seats ♡</button>
+            <h3>Move an assigned guest</h3>
+            <p class="cg-small">Only available seats are listed. Newly assigned guests can read existing messages in that room.</p>
+            <div class="cg-move-fields">
+                <select id="cg-move-guest" aria-label="Guest to move"></select>
+                <select id="cg-destination" aria-label="Destination group"></select>
+            </div>
+            <button id="cg-move" type="button" disabled>Move Guest ♡</button>
+            <h3>Round topic</h3>
+            <div class="cg-topic"><p id="cg-topic-current"></p></div>
+            <p id="cg-topic-latest"></p>
+            <button id="cg-publish-topic" type="button" disabled>Publish Latest Spin to This Round ♒︎</button>
         </div>
     `:`
         <h2 id="cg-title">Event Groups ♒︎</h2>
@@ -189,14 +369,14 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
     }
     function announce(uid,member,info) {
         if(inGroupRoom)return;
-        const key=[uid,info.eventId,info.round].join(":");
+        const key=[uid,info.eventId,info.round,member.group].join(":");
         let seen=lastNotice;
         try{seen=sessionStorage.getItem("cattail.eventGroupNotice")||seen;}catch(_){}
         if(seen===key||lastNotice===key)return;
         lastNotice=key;
         try{sessionStorage.setItem("cattail.eventGroupNotice",key);}catch(_){}
         notice.querySelector("#cg-notice-round").textContent="Round "+info.round+" · "+ROUNDS[info.round-1];
-        notice.querySelector("#cg-notice-group").textContent="Group "+member.group+" · "+member.size+" guests";
+        notice.querySelector("#cg-notice-group").textContent="Group "+member.group+" · "+member.size+(member.size===1?" guest":" guests");
         const prior=document.getElementById("cattail-round-notice");
         if(prior)prior.hidden=true;
         notice.hidden=false;
@@ -225,78 +405,144 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
         listen("eventTimer/current",value=>{timer=value;timerLoaded=true;timerError=false;onTick();},
             ()=>{timerLoaded=false;timerError=true;onTick();});
         if(host) {
-            let admin=false,gen=0,offs=[],loaded=[false,false,false,false],failed=false;
-            let presence=null,access=null,banned=null,assigned=null,busy=false,attemptAfter=0;
-            let seenKey="",seenAt=0,reconnectedAt=0,errorMessage="";
-            function ready() {return admin&&connected&&offset!==null&&timerLoaded&&!timerError&&loaded.every(Boolean)&&!failed;}
-            function hostAttendance() {return attendance(presence,access,banned,now());}
-            function state() {
-                const r=round(),roster=hostAttendance();
-                const waiting=r&&controlled(r.round)&&!sameRound(assigned?.info,r);
-                return {r,roster,waiting};
+            let admin=false,gen=0,offs=[],loaded=[],failed=false;
+            let presence=null,access=null,banned=null,assigned=null,profiles=null,spin=null,busy=false,attemptAfter=0;
+            let seenKey="",seenAt=0,reconnectedAt=0,errorMessage="",offlineSince=new Map(),displayKey="";
+            const slots=["presence","access","banned","assigned","profiles","spin"];
+            function ready(){return admin&&connected&&offset!==null&&timerLoaded&&!timerError&&loaded.length===slots.length&&loaded.every(Boolean)&&!failed;}
+            function hostAttendance(){return attendance(presence,access,banned,now());}
+            function state(){
+                const r=round(),roster=hostAttendance(),online=new Set(roster.uids);
+                const active=r&&controlled(r.round),current=active&&sameRound(assigned?.info,r);
+                const members=current?assigned.members||{}:{};
+                if(!current)offlineSince.clear();
+                for(const uid of Object.keys(members)){
+                    if(online.has(uid))offlineSince.delete(uid);
+                    else if(!offlineSince.has(uid))offlineSince.set(uid,now());
+                }
+                for(const uid of offlineSince.keys())if(!Object.hasOwn(members,uid))offlineSince.delete(uid);
+                const release=new Set(Object.keys(members).filter(uid=>!eligibleUid(uid,access,banned)||(!online.has(uid)&&now()-(offlineSince.get(uid)??now())>=OFFLINE_GRACE)));
+                return {r,roster,online,active,current,members,release,waiting:active&&!current,late:roster.uids.filter(uid=>!Object.hasOwn(members,uid))};
             }
-            function render() {
-                const {r,roster,waiting}=state(),can=ready();
+            const name=uid=>((typeof profiles?.[uid]?.displayName==="string"&&profiles[uid].displayName.trim())||"Guest")+" · "+uid.slice(-5);
+            function redrawRooms(s){
+                const {members,online,late}=s;
+                const groups=[...groupMap(members)].sort((a,b)=>a[0]-b[0]);
+                const key=JSON.stringify([groups.map(([g,ids])=>[g,ids.map(uid=>[uid,name(uid),online.has(uid)])]),late.map(uid=>[uid,name(uid)])]);
+                if(key===displayKey)return;
+                displayKey=key;
+                const guest=$("cg-move-guest"),destination=$("cg-destination"),priorGuest=guest.value,priorDest=destination.value;
+                $("cg-roster").replaceChildren();guest.replaceChildren();destination.replaceChildren();
+                function option(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o);}
+                option(guest,"","Select an assigned guest");option(destination,"","Select destination group");
+                for(const [group,ids] of groups){
+                    const item=document.createElement("div");item.className="cg-roster-item";
+                    const title=document.createElement("strong");
+                    title.textContent="Group "+group+" · "+ids.filter(uid=>online.has(uid)).length+" online / "+ids.length+" assigned";
+                    const detail=document.createElement("p");detail.textContent=ids.map(uid=>name(uid)+(online.has(uid)?"":" (offline)")).join(" · ");
+                    item.append(title,detail);$("cg-roster").append(item);
+                    for(const uid of ids)if(online.has(uid))option(guest,uid,name(uid)+" (Group "+group+")");
+                    if(ids.length<capFor(s.r.round)&&ids.some(uid=>online.has(uid)))option(destination,group,"Group "+group+" · "+ids.length+" assigned");
+                }
+                if(!groups.length){const p=document.createElement("p");p.textContent="No occupied groups yet."; $("cg-roster").append(p);}
+                guest.value=priorGuest;destination.value=priorDest;
+                put("cg-waiting",late.length?late.length+" waiting: "+late.map(name).join(" · "):"No guests waiting for a group.");
+            }
+            function render(){
+                const s=state(),{r,roster,waiting,current,online,members,late}=s,can=ready();
                 put("cg-count",can?String(roster.uids.length):"—");
                 PAGES.forEach((p,i)=>put("cg-"+p,["Waters","Shell","Bae Watch"][i]+": "+(can?roster.byPage[i]:"—")));
                 put("cg-round",r?"Round "+r.round+" · "+ROUNDS[r.round-1]:timerLoaded?"Waiting for the next event":"Waiting for event timer…");
                 $("cg-assign").hidden=!waiting;
                 $("cg-assign").disabled=!can||busy||roster.uids.length<2||roster.uids.length>MAX_GUESTS;
+                $("cg-manage").hidden=!can||!current;
+                if(can&&current){
+                    const offline=Object.keys(members).filter(uid=>!online.has(uid)).length,rooms=groupMap(members).size;
+                    put("cg-room-count",rooms+" occupied groups · "+Object.keys(members).length+" assigned · "+offline+" offline");
+                    redrawRooms(s);
+                    put("cg-topic-current",assigned.info.topic?.text||"No topic published for this round.");
+                    put("cg-topic-latest",spin?.stage==="complete"&&spin.text?"Latest spin: "+spin.text:"Complete both spins in The Waters first.");
+                    $("cg-publish-topic").disabled=busy||!usableSpin(spin,assigned);
+                    $("cg-place").disabled=busy;
+                    const uid=$("cg-move-guest").value,dest=Number($("cg-destination").value);
+                    $("cg-move").disabled=busy||!uid||!dest||members[uid]?.group===dest;
+                }else displayKey="";
                 let msg=!admin?"Sign in as administrator.":!connected?"Offline · assignments paused.":failed||timerError?
                     "Unable to read grouping data. Check the published rules.":!can?"Loading attendance…":
-                    !r?"Attendance is ready. Start the event using the timer.":!controlled(r.round)?
-                    "Free roam · no group assignments.":!waiting?
-                    assigned.info.participantCount+" guests assigned to "+assigned.info.groupCount+" groups. These assignments stay fixed this round.":
+                    errorMessage?errorMessage:busy?"Saving group changes…":!r?"Attendance is ready. Start the event using the timer.":
+                    !controlled(r.round)?"Free roam · no group assignments.":current?
+                    (late.length?"Late guests are waiting for available seats or a partner.":"Groups are ready. Vacancies are filled automatically.") :
                     roster.uids.length<2?"Waiting for at least two eligible guests.":roster.uids.length>MAX_GUESTS?
-                    "Attendance exceeds the "+MAX_GUESTS+"-guest assignment limit.":busy?"Saving group assignments…":
-                    errorMessage||"Groups will be assigned automatically in a few seconds.";
+                    "Attendance exceeds the "+MAX_GUESTS+"-guest assignment limit.":"Groups will be assigned automatically in a few seconds.";
                 put("cg-message",msg);
             }
-            async function assign(manual=false) {
-                const {r,roster,waiting}=state();
-                if(!ready()||!waiting||busy||roster.uids.length<2||roster.uids.length>MAX_GUESTS)return;
+            async function change(kind,manual=false,payload={}){
+                const s=state();
+                if(!ready()||!s.active||busy)return;
                 if(!manual&&(now()<attemptAfter||now()-seenAt<GRACE_MS||now()-reconnectedAt<GRACE_MS))return;
-                const plan=groupPlan(roster.uids,r.round);
-                if(!plan.length)return;
-                // One immutable assignment per event and controlled round. Multiple
-                // host tabs may race, but only the first transaction can commit.
-                const record=assignmentFor(r,plan,dbSDK.serverTimestamp()),g=gen;
+                if(kind==="initial"&&(!s.waiting||s.roster.uids.length<2||s.roster.uids.length>MAX_GUESTS))return;
+                if(kind!=="initial"&&!s.current)return;
+                if(kind==="reconcile"&&!s.late.length&&!s.release.size)return;
+                if(kind==="topic"&&!usableSpin(spin,assigned))return;
+                // Avoid transactions every tick when a lone arrival has no available seat.
+                if(kind==="reconcile"&&!reconcile(assigned,s.online,s.release)){attemptAfter=now()+GRACE_MS;return;}
+                const r=s.r,g=gen,candidateSpin=spin;
                 busy=true;errorMessage="";render();
-                try {
+                try{
                     const result=await dbSDK.runTransaction(ref(ROOT+"/current"),existing=>{
-                        if(g!==gen||!ready()||!sameRound(round(),r)||sameRound(existing?.info,r))return undefined;
-                        return record;
+                        if(g!==gen||!ready()||!sameRound(round(),r))return undefined;
+                        const latest=state(),online=latest.online;
+                        if(kind==="initial"){
+                            if(sameRound(existing?.info,r)||latest.roster.uids.length<2||latest.roster.uids.length>MAX_GUESTS)return undefined;
+                            return freshRecord(existing,r,latest.roster.uids,dbSDK.serverTimestamp())||undefined;
+                        }
+                        if(!sameRound(existing?.info,r))return undefined;
+                        if(kind==="topic"){
+                            if(!usableSpin(spin,existing)||spin.eventId!==candidateSpin.eventId||spin.revision!==candidateSpin.revision)return undefined;
+                            return publishTopic(existing,spin,dbSDK.serverTimestamp())||undefined;
+                        }
+                        if(kind==="move")return moveGuest(existing,payload.uid,payload.destination,online)||undefined;
+                        return reconcile(existing,online,latest.release)||undefined;
                     },{applyLocally:false});
                     if(g!==gen)return;
                     if(result.committed)assigned=result.snapshot.val();
+                    else if(manual&&kind==="move")errorMessage="Move not made. The destination may be full or the guest may have left.";
+                    else if(manual&&kind==="topic")errorMessage="Topic not published. Complete a fresh spin and try again.";
                     attemptAfter=now()+GRACE_MS;
-                } catch(e) {
+                }catch(error){
                     if(g!==gen)return;
-                    console.error("Event grouping:",e?.code,e?.name,e?.message);
-                    errorMessage="Unable to publish this round's groups. Retrying shortly; check the connection and eventGroups rules.";
+                    console.error("Event grouping:",error?.code,error?.name,error?.message);
+                    errorMessage="Unable to save group changes. Check the connection and published eventGroups rules.";
                     attemptAfter=now()+GRACE_MS;
-                } finally {
-                    if(g===gen){busy=false;render();}
-                }
+                }finally{if(g===gen){busy=false;render();}}
             }
-            function tick() {
+            function tick(){
                 const r=round(),key=r?r.eventId+":"+r.round:"";
-                if(key!==seenKey){seenKey=key;seenAt=now();attemptAfter=0;errorMessage="";}
-                render();void assign();
+                if(key!==seenKey){seenKey=key;seenAt=now();attemptAfter=0;errorMessage="";offlineSince.clear();displayKey="";}
+                const s=state();render();
+                if(s.waiting)void change("initial");
+                else if(s.current)void change("reconcile");
             }
-            onTick=tick;
-            onConnection=()=>{reconnectedAt=now();};
-            $("cg-assign").addEventListener("click",()=>void assign(true));
+            onTick=tick;onConnection=()=>{reconnectedAt=now();offlineSince.clear();};
+            $("cg-assign").addEventListener("click",()=>void change("initial",true));
+            $("cg-place").addEventListener("click",()=>void change("reconcile",true));
+            $("cg-publish-topic").addEventListener("click",()=>void change("topic",true));
+            $("cg-move-guest").addEventListener("change",render);$("cg-destination").addEventListener("change",render);
+            $("cg-move").addEventListener("click",()=>{
+                const uid=$("cg-move-guest").value,destination=Number($("cg-destination").value);
+                if(!uid||!destination)return;
+                if(confirm("Move "+name(uid)+" to Group "+destination+"? They can see the destination room's existing messages."))void change("move",true,{uid,destination});
+            });
             authSDK.onAuthStateChanged(auth,user=>{
-                const g=++gen;
-                offs.splice(0).forEach(off=>off());admin=user?.uid===ADMIN;
-                loaded=[false,false,false,false];failed=false;presence=access=banned=assigned=null;busy=false;
-                seenKey="";errorMessage="";reconnectedAt=now();attemptAfter=0;
-                if(admin) {
-                    const paths=[ROOT+"/presence","eventAccess","baewatch/bannedUsers",ROOT+"/current"];
+                const g=++gen;offs.splice(0).forEach(off=>off());admin=user?.uid===ADMIN;
+                loaded=slots.map(()=>false);failed=false;presence=access=banned=assigned=profiles=spin=null;busy=false;
+                seenKey="";errorMessage="";reconnectedAt=now();attemptAfter=0;offlineSince.clear();displayKey="";
+                if(admin){
+                    const paths=[ROOT+"/presence","eventAccess","baewatch/bannedUsers",ROOT+"/current","baewatch/profiles","waters/live"];
                     paths.forEach((path,i)=>offs.push(listen(path,value=>{
                         if(g!==gen)return;
-                        if(i===0)presence=value;else if(i===1)access=value;else if(i===2)banned=value;else assigned=value;
+                        if(i===0)presence=value;else if(i===1)access=value;else if(i===2)banned=value;
+                        else if(i===3)assigned=value;else if(i===4)profiles=value;else spin=value;
                         loaded[i]=true;tick();
                     },()=>{if(g===gen){failed=true;render();}})));
                 }
@@ -382,16 +628,16 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                     validInfo(info)&&sameRound(info,r)&&validMember(member,info);
                 $("cg-group").hidden=!matched;
                 $("cg-enter").hidden=!matched||inGroupRoom;
-                put("cg-group",matched?"Group "+member.group+" · "+member.size+" guests":"");
+                put("cg-group",matched?"Group "+member.group+" · "+member.size+(member.size===1?" guest":" guests"):"");
                 let msg=!connected?"Offline · reconnecting…":timerError?"Unable to read the event timer.":
                     gateError||banError?"Unable to verify event access. Refresh or contact the host.":
                     !passAllowed()?"Waiting for an eligible guest session or valid guest pass.":banned?"Group access restricted.":
                     !banLoaded?"Checking event eligibility…":presenceError?"Attendance could not be registered. Retrying…":
                     !presenceRef?"Checking you into the event…":assignmentError?"Unable to read your assignment. Refresh to retry.":
                     !r?"You're checked in for the next event.":!active?"You're checked in · enjoy free roam.":matched?
-                    "Your group is assigned. Enter your private group conversation.":
+                    (member.size===1?"Your partner has left. Stay in your group while the host finds another guest.":"Your group is assigned. Enter your private group conversation.") :
                     !infoLoaded||!memberLoaded||!sameRound(info,r)?"Waiting for the host to assign groups…":
-                    "You arrived after groups were assigned. You're checked in for the next group round.";
+                    "Waiting for an available group seat or another guest to form a group.";
                 put("cg-message",msg);
                 if(matched)announce(user.uid,member,info);
                 else notice.hidden=true;
