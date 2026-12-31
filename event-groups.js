@@ -263,7 +263,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                     attemptAfter=now()+GRACE_MS;
                 } catch(e) {
                     if(g!==gen)return;
-                    console.error("Event grouping:",e?.code||e?.name||"write error");
+                   console.error("Event grouping:",e?.code,e?.name,e?.message);
                     errorMessage="Unable to publish this round's groups. Retrying shortly; check the connection and eventGroups rules.";
                     attemptAfter=now()+GRACE_MS;
                 } finally {
