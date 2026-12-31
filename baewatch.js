@@ -1,4 +1,4 @@
-// CATTAIL EVENTS | THE BAE WATCH — Chat reactions + Phase 5 protections
+// CATTAIL EVENTS | THE BAE WATCH — Chat reactions + room resume
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getDatabase, ref, onValue, push, set, query, orderByChild, limitToLast,
@@ -234,6 +234,21 @@ let roomsLoaded = false, presenceLoaded = false, membersLoaded = false;
 let settings = {}, rooms = {}, presence = {}, members = {};
 let saving = false, sending = false, switching = false, signingIn = false, creating = false;
 let roomId = MAIN, reservation = null, presenceRef = null, presencePending = false;
+// Remember the last joined room in THIS browser tab, not across guest accounts.
+const RESUME_KEY = "cattail.baewatch.room";
+let resumeAttempted = false;
+function rememberedRoom() {
+    try {
+        const item = JSON.parse(sessionStorage.getItem(RESUME_KEY) || "null");
+        return item?.uid === user?.uid && typeof item?.roomId === "string" ? item.roomId : null;
+    } catch (_) { return null; }
+}
+function rememberRoom(id) {
+    try {
+        if (id && id !== MAIN && user) sessionStorage.setItem(RESUME_KEY, JSON.stringify({uid: user.uid, roomId: id}));
+        else sessionStorage.removeItem(RESUME_KEY);
+    } catch (_) { /* The Resume button still works when tab storage is unavailable. */ }
+}
 let subscriptions = [], messageUnsubscribe = null, messageRoom = null;
 let generation = 0, connectionGeneration = 0;
 // Server-time cooldown. Firebase rules enforce it even if the browser is modified.
@@ -394,8 +409,10 @@ function renderRooms() {
         const button = document.createElement("button");
         button.type = "button"; button.className = "action-button join-button"; button.dataset.roomId = id;
         button.textContent = roomId === id ? "Joined" : !breakoutOpen(id) ? "Closed" :
-            alreadyIn ? "Joined in another tab" : count >= maxGuests ? "Room Full" : "Join ♡";
-        button.disabled = !canJoin() || !breakoutOpen(id) || roomId === id || alreadyIn || count >= maxGuests;
+            alreadyIn ? "Resume ♡" : count >= maxGuests ? "Room Full" : "Join ♡";
+        // Resuming moves the guest's existing seat, even if the room is full.
+        // It does not create a second seat, and the previous connection loses its reservation.
+        button.disabled = !canJoin() || !breakoutOpen(id) || roomId === id || (!alreadyIn && count >= maxGuests);
         button.addEventListener("click", () => switchRoom(id));
         card.append(icon, info, button); roomList.appendChild(card);
     }
@@ -561,23 +578,27 @@ async function switchRoom(id) {
         const old = reservation;
         if (old) await releaseSeat(old);
         if (!validSession()) return;
+        if (old || id === MAIN) rememberRoom(null);
         reservation = null;
         enterRoom(MAIN);
         if (id === MAIN) return;
         const uid = user.uid, connectionId = presenceRef?.key;
         if (!connectionId) throw new Error("Presence not ready");
-        if (activeSeats(id).some(s => s.uid === uid)) {
-            feedback(roomFeedback, "This account is already in that room in another tab.");
-            return;
-        }
-        for (const slot of slotsFor(id)) {
+        // Try this account's current seat first. If it is still held by the
+        // connection from a previous page, atomically transfer that same seat.
+        const slots = slotsFor(id);
+        const own = slots.filter(slot => members[id]?.[slot]?.uid === uid);
+        const candidates = [...own, ...slots.filter(slot => !own.includes(slot))];
+        for (const slot of candidates) {
             if (!validSession() || !breakoutOpen(id) || !slotsFor(id).includes(slot)) break;
-            if (seatActive(members[id]?.[slot])) continue;
+            const existingSeat = members[id]?.[slot];
+            if (seatActive(existingSeat) && existingSeat.uid !== uid) continue;
             const claim = {uid, connectionId};
             let result;
             try {
                 result = await runTransaction(ref(db, `baewatch/members/${id}/${slot}`),
-                    existing => seatActive(existing) ? undefined : claim, {applyLocally: false});
+                    existing => existing?.uid === uid || !seatActive(existing) ? claim : undefined,
+                    {applyLocally: false});
             } catch (error) {
                 // Another guest may have claimed this seat. The database rules decide.
                 console.warn("Seat claim:", error.code || error.message);
@@ -591,6 +612,7 @@ async function switchRoom(id) {
                 }
                 reservation = seat;
                 members[id] = {...members[id], [slot]: claim};
+                rememberRoom(id);
                 enterRoom(id);
                 feedback(roomFeedback, `You've joined ${rooms[id].name}! ♡`, true);
                 return;
@@ -609,16 +631,36 @@ function checkReservation() {
     if (switching || roomId === MAIN || !connected || !membersLoaded || !presenceLoaded) return;
     if (roomAccess()) return;
     const old = reservation;
+    const moved = old && members[old.roomId]?.[old.slot]?.uid === user?.uid &&
+        members[old.roomId]?.[old.slot]?.connectionId !== old.connectionId;
+    // A deliberate transfer in another tab must not trigger a tug-of-war.
+    rememberRoom(null);
+    resumeAttempted = true;
     reservation = null;
     enterRoom(MAIN);
-    feedback(roomFeedback, "That breakout room is no longer available. You've returned to the lounge.");
+    feedback(roomFeedback, moved ? "Your room was resumed in another tab. Select Resume to move back here." :
+        "That breakout room is no longer available. You've returned to the lounge.");
     if (old && !banned) releaseSeat(old).catch(error => console.error("Release:", error));
+}
+function restoreRoomOnce() {
+    if (resumeAttempted || !canJoin() || !settingsLoaded || !roomsLoaded || roomId !== MAIN) return;
+    resumeAttempted = true;
+    const id = rememberedRoom();
+    if (!id || id === MAIN) return;
+    if (!breakoutOpen(id) || (activeSeats(id).length >= roomCapacity(id) && !activeSeats(id).some(s => s.uid === user?.uid))) {
+        rememberRoom(null);
+        feedback(roomFeedback, "Your previous room is closed or full. Choose a room to join.");
+        return;
+    }
+    // One automatic attempt per page session; the user can always Resume manually.
+    void switchRoom(id);
 }
 function refresh() {
     checkReservation();
     updateControls();
     syncMessages();
     syncPresence();
+    restoreRoomOnce();
 }
 async function syncPresence() {
     if (!eligible() || presencePending || presenceRef) return;
@@ -638,7 +680,7 @@ async function syncPresence() {
             return;
         }
         presenceRef = connection;
-        updateControls();
+        refresh();
     } catch (error) {
         console.error("Presence registration:", error);
         feedback(roomFeedback, "Your online connection could not be registered. Refresh to retry.");
@@ -671,6 +713,7 @@ function startGuest(next) {
     rateLoaded = false; lastMessageAt = null; serverOffset = 0;
     reactionRateLoaded = false; lastReactionAt = null; reacting = false;
     presenceRef = null; presencePending = false; reservation = null;
+    resumeAttempted = false;
     switching = saving = sending = creating = false;
     feedback(createFeedback);
     roomId = MAIN; nameInput.value = ""; input.value = "";
@@ -681,6 +724,7 @@ function startGuest(next) {
         connected = value === true;
         if (!connected) {
             connectionGeneration++; presenceRef = null; presencePending = false;
+            resumeAttempted = false;
             reservation = null; enterRoom(MAIN);
         }
         refresh();
@@ -722,6 +766,7 @@ function startGuest(next) {
         const wasAllowed = banLoaded && !banned;
         banned = value === true; banLoaded = true;
         if (banned) {
+            rememberRoom(null); resumeAttempted = true;
             protectedOff.forEach(off => off()); protectedOff = [];
             if (presenceRef && connected) remove(presenceRef).catch(console.error);
             presenceRef = null; presence = {}; members = {};
