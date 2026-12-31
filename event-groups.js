@@ -97,7 +97,7 @@ function assignmentFor(round,groups,timestamp) {
         members[uid]={eventId:round.eventId,round:round.round,group:index+1,size:group.length};
     }));
     return {info:{eventId:round.eventId,round:round.round,groupCount:groups.length,
-      participantCount:Object.keys(members).length,createdAt:timestamp},members:{...members}};
+        participantCount:Object.keys(members).length,createdAt:timestamp},members:{...members}};
 }
 function validInfo(info) {
     return isObject(info)&&typeof info.eventId==="string"&&ID.test(info.eventId)&&controlled(info.round)&&
@@ -111,7 +111,9 @@ function validMember(member,info) {
 async function init() {
     if(document.getElementById("cattail-event-groups"))return;
     const host=!!document.querySelector("script[data-cattail-groups-host]");
-    const page=location.pathname.toLowerCase().split("/").pop().replace(/\.html$/,"");
+    const filename=location.pathname.toLowerCase().split("/").pop().replace(/\.html$/,"");
+    const inGroupRoom=filename==="baewatch-group";
+    const page=inGroupRoom?"baewatch":filename;
     if(!host&&!PAGES.includes(page))return;
     const parent=host?document.getElementById("dashboard"):document.querySelector("main");
     if(!parent)return;
@@ -129,6 +131,9 @@ async function init() {
 #cattail-event-groups .cg-assign{border-top:1px solid #92243E;margin-top:12px;padding-top:10px}
 #cattail-event-groups button,#cattail-group-notice button{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 16px;margin:10px 0 0;background:#92243E;color:#fff;border:2px solid #92243E;border-radius:6px;cursor:pointer;font:bold 14px Arial,sans-serif;transition:background-color .3s,color .3s,transform .3s}
 #cattail-event-groups button:hover:not(:disabled),#cattail-group-notice button:hover{background:#FFB875;color:#92243E;transform:translateY(-3px)}
+#cattail-event-groups .cg-room-link,#cattail-group-notice .cg-room-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:10px 8px 0 0;padding:10px 16px;background:#FFB875;color:#92243E;border:2px solid #92243E;border-radius:6px;font:bold 14px Arial,sans-serif;text-decoration:none;transition:transform .3s,background-color .3s}
+#cattail-event-groups .cg-room-link:hover,#cattail-group-notice .cg-room-link:hover{background:#fff;transform:translateY(-3px)}
+#cattail-event-groups .cg-room-link:focus-visible,#cattail-group-notice .cg-room-link:focus-visible{outline:3px solid #FFB875;outline-offset:3px}
 #cattail-event-groups button:disabled{opacity:.55;cursor:not-allowed}
 #cattail-event-groups button:focus-visible,#cattail-group-notice button:focus-visible{outline:3px solid #FFB875;outline-offset:3px}
 #cattail-group-notice{position:fixed;bottom:16px;right:16px;width:min(420px,calc(100% - 32px));z-index:9999;margin:0;max-height:calc(100dvh - 32px);overflow:auto}
@@ -139,6 +144,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
     document.head.append(style);
     const panel=document.createElement("section");
     panel.id="cattail-event-groups";
+    if(inGroupRoom)panel.hidden=true; // The dedicated room has its own heading.
     panel.setAttribute("aria-labelledby","cg-title");
     panel.innerHTML=host?`
         <h2 id="cg-title">Event Groups ♒︎</h2>
@@ -156,6 +162,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
         <p id="cg-round">Waiting for event timer…</p>
         <p class="cg-count" id="cg-group" hidden></p>
         <p id="cg-message" role="status">Checking event access…</p>
+        <a id="cg-enter" class="cg-room-link" href="baewatch-group.html" hidden>Enter Your Group ♡</a>
     `;
     const timerPanel=document.getElementById("cattail-event-timer");
     if(timerPanel&&parent.contains(timerPanel))timerPanel.after(panel);
@@ -172,7 +179,8 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
             <h2 id="cg-notice-title">Your group is ready ♡</h2>
             <p id="cg-notice-round"></p>
             <p id="cg-notice-group" role="status" aria-live="polite"></p>
-            <p>Group assignments are available now. Dedicated group chat rooms are coming in the next phase.</p>
+            <p>Join your assigned conversation room.</p>
+            <a class="cg-room-link" href="baewatch-group.html">Enter Your Group ♡</a>
             <button id="cg-dismiss" type="button">Got it ♡</button>
         `;
         // Keep guest notifications inside the existing pass-protected main element.
@@ -180,6 +188,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
         notice.querySelector("#cg-dismiss").addEventListener("click",()=>{notice.hidden=true;});
     }
     function announce(uid,member,info) {
+        if(inGroupRoom)return;
         const key=[uid,info.eventId,info.round].join(":");
         let seen=lastNotice;
         try{seen=sessionStorage.getItem("cattail.eventGroupNotice")||seen;}catch(_){}
@@ -263,7 +272,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                     attemptAfter=now()+GRACE_MS;
                 } catch(e) {
                     if(g!==gen)return;
-                   console.error("Event grouping:",e?.code,e?.name,e?.message);
+                    console.error("Event grouping:",e?.code,e?.name,e?.message);
                     errorMessage="Unable to publish this round's groups. Retrying shortly; check the connection and eventGroups rules.";
                     attemptAfter=now()+GRACE_MS;
                 } finally {
@@ -372,6 +381,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 const matched=eligible()&&!!presenceRef&&active&&infoLoaded&&memberLoaded&&
                     validInfo(info)&&sameRound(info,r)&&validMember(member,info);
                 $("cg-group").hidden=!matched;
+                $("cg-enter").hidden=!matched||inGroupRoom;
                 put("cg-group",matched?"Group "+member.group+" · "+member.size+" guests":"");
                 let msg=!connected?"Offline · reconnecting…":timerError?"Unable to read the event timer.":
                     gateError||banError?"Unable to verify event access. Refresh or contact the host.":
@@ -379,7 +389,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                     !banLoaded?"Checking event eligibility…":presenceError?"Attendance could not be registered. Retrying…":
                     !presenceRef?"Checking you into the event…":assignmentError?"Unable to read your assignment. Refresh to retry.":
                     !r?"You're checked in for the next event.":!active?"You're checked in · enjoy free roam.":matched?
-                    "Your group is assigned. Dedicated chat rooms will be connected in the next phase.":
+                    "Your group is assigned. Enter your private group conversation.":
                     !infoLoaded||!memberLoaded||!sameRound(info,r)?"Waiting for the host to assign groups…":
                     "You arrived after groups were assigned. You're checked in for the next group round.";
                 put("cg-message",msg);
