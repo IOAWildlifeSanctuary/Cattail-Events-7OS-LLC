@@ -268,7 +268,7 @@ async function perform(label,work) {
     if(!canWrite())return;
     const g=generation;busy=true;status("Saving...");render();
     try { await work(g); if(g===generation)status(label+" ♡",true); }
-    catch(error){console.error("Guest Pass admin:",error?.code||"action error");if(g===generation)status("Unable to complete the action. Check your connection and published Firebase rules.");}
+    catch(error){console.error("Guest Pass admin:", error?.code, error?.name, error?.message);if(g===generation)status("Unable to complete the action. Check your connection and published Firebase rules.");}
     finally{if(g===generation){busy=false;render();}}
 }
 function stop() {
