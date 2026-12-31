@@ -1,4 +1,4 @@
-// CATTAIL | Phase 8G – private event group conversations.
+// CATTAIL | Phase 8G.1 – private event group conversations; recovery for cancelled read listeners.
 // Save as event-group-room.js; used only on baewatch-group.html.
 const CONFIG = {
     apiKey: "AIzaSyBsfVPK6wPIPY4EgS47JtBcXTREZmsULrA",
@@ -54,7 +54,9 @@ async function main(){
     const ref=path=>dbSDK.ref(db,path);
     const listen=(path,fn,fail)=>dbSDK.onValue(ref(path),s=>fn(s.val()),fail);
     let user=null,authLoaded=false,connected=false,offset=null,timer=null,timerLoaded=false,timerFailed=false;
-    let authGen=0,gateOff=[],gate=[null,null,null],gateSeen=[false,false,false],gateFailed=false;
+    let gateGen=0,gateOff=[],gate=[null,null,null],gateSeen=[false,false,false],gateFailed=false,gateOpening=false;
+    const RETRY_DELAYS=[1500,3000,6000,10000];
+    let retryCount=0,retryAt=null;
     let protectedGen=0,protectedOff=[],state={},seen=new Set(),failed=false;
     let room=null,entered=null,roomOff=null,roomGen=0,roomReady=false,roomFailed=false;
     let messages=[],nodes=new Map(),busy=false,reactBusy=false,profileBusy=false,navigating=false;
@@ -79,6 +81,42 @@ async function main(){
     function stopProtected(){
         protectedGen++;stopAll(protectedOff);state={};seen.clear();failed=false;closeRoom();
     }
+    // Fail closed. Cancel every old listener and clear any previously displayed
+    // messages before re-checking the same identity and assignment. Never sign
+    // in another guest or bypass the database's authorization checks.
+    function stopAccess(){
+        gateGen++;gateOpening=false;stopAll(gateOff);
+        gate=[null,null,null];gateSeen=[false,false,false];gateFailed=false;
+        stopProtected();
+    }
+    function accessFailed(label,error){
+        diagnostic(label,error);
+        stopAccess();gateFailed=true;
+        retryAt=connected&&user&&user.uid!==ADMIN&&retryCount<RETRY_DELAYS.length
+            ?Date.now()+RETRY_DELAYS[retryCount++]:null;
+        render();
+    }
+    async function startGate(){
+        if(!connected||!user||user.uid===ADMIN||gateOpening||gateOff.length||gateFailed||retryAt!==null)return;
+        const g=++gateGen,uid=user.uid;
+        gateOpening=true;
+        try{
+            // Wait for the restored Firebase Auth user's token to be ready.
+            // The token itself is never stored or logged here.
+            await user.getIdToken();
+            if(g!==gateGen||uid!==user?.uid||!connected)return;
+            const paths=["eventAccess/status","eventAccess/grants/"+uid+"/version","eventAccess/revoked/"+uid];
+            paths.forEach((path,i)=>{
+                if(g!==gateGen)return;
+                const off=listen(path,v=>{
+                    if(g!==gateGen)return;
+                    gate[i]=v;gateSeen[i]=true;syncProtected();
+                },error=>{if(g===gateGen)accessFailed(["guest status","guest grant","guest revocation"][i],error);});
+                if(g===gateGen)gateOff.push(off);else off();
+            });
+        }catch(error){if(g===gateGen)accessFailed("guest token",error);}
+        finally{if(g===gateGen){gateOpening=false;render();}}
+    }
     function syncProtected(){
         if(!eligible()){if(protectedOff.length||room)stopProtected();render();return;}
         if(protectedOff.length||failed){render();return;}
@@ -89,14 +127,11 @@ async function main(){
             reactionRate:ROOT+"/reactionRate/"+uid};
         for(const [key,path] of Object.entries(paths)){
             if(g!==protectedGen)break;
-            protectedOff.push(listen(path,value=>{
+            const off=listen(path,value=>{
                 if(g!==protectedGen||uid!==user?.uid)return;
                 state[key]=value;seen.add(key);render();
-            },error=>{
-                if(g!==protectedGen)return;
-                diagnostic(key,error);
-                failed=true;closeRoom();render();
-            }));
+            },error=>{if(g===protectedGen)accessFailed(key,error);});
+            if(g===protectedGen)protectedOff.push(off);else off();
         }
     }
     function refreshButtons(){
@@ -160,14 +195,16 @@ async function main(){
         if(room?.path===next.path)return;
         closeRoom();room=next;const g=roomGen;
         const q=dbSDK.query(ref(ROOT+"/"+next.path),dbSDK.orderByChild("timestamp"),dbSDK.limitToLast(100));
-        roomOff=dbSDK.onValue(q,snap=>{
+        const off=dbSDK.onValue(q,snap=>{
             if(g!==roomGen||room?.path!==next.path||!eligible()||!sameRound(next,round()))return;
             const items=[];snap.forEach(child=>{const value=child.val();if(value&&typeof value==="object")items.push({...value,id:child.key});});
-            messages=items;roomReady=true;roomFailed=false;entered={...next};clearRoamRoom();drawMessages();render();
+            messages=items;roomReady=true;roomFailed=false;entered={...next};
+            retryCount=0;retryAt=null;clearRoamRoom();drawMessages();render();
         },error=>{
             if(g!==roomGen)return;
-            diagnostic("messages",error);roomFailed=true;roomReady=false;clearChat();render();
+            accessFailed("messages",error);
         });
+        if(g===roomGen)roomOff=off;else off();
     }
     function render(){
         if(navigating)return;
@@ -196,8 +233,10 @@ async function main(){
             hide("gr-room",true);put("gr-title","Your Event Group");put("gr-size","");
             put("gr-round",r?"Round "+r.round+" · "+ROUNDS[r.round-1]:"Waiting for the event");
             put("gr-status",!connected?"Offline · reconnecting…":!authLoaded?"Checking your guest session…":
-                !user||user.uid===ADMIN?"Return to The Bae Watch to enter as a guest.":gateFailed||failed||timerFailed?
-                "Unable to verify room access. Refresh or contact the host.":!eligible()?
+                !user||user.uid===ADMIN?"Return to The Bae Watch to enter as a guest.":retryAt!==null?
+                "Rechecking private room access…":gateFailed||failed||timerFailed?
+                "Unable to verify room access. Refresh or contact the host.":gateOpening||!gateSeen.every(Boolean)?
+                "Checking your guest session…":!eligible()?
                 "A valid guest pass is required. Return to The Bae Watch.":state.ban===true?"Group access restricted.":
                 !timerLoaded||offset===null?"Synchronizing the event clock…":!r||!CONTROLLED.includes(r.round)?
                 "There is no active group round.":roomFailed?"Unable to load this room. Check Firebase rules or refresh.":
@@ -243,23 +282,22 @@ async function main(){
     }
     listen(".info/connected",value=>{
         connected=value===true;
-        if(!connected){stopProtected();}else syncProtected();
+        if(!connected){retryAt=null;retryCount=0;stopAccess();}
+        else void startGate();
         render();
     });
     listen(".info/serverTimeOffset",value=>{offset=Number.isFinite(value)?value:null;render();});
     listen("eventTimer/current",value=>{timer=value;timerLoaded=true;timerFailed=false;render();},
         error=>{diagnostic("timer",error);timerFailed=true;render();});
     authSDK.onAuthStateChanged(auth,value=>{
-        const g=++authGen;stopAll(gateOff);stopProtected();entered=null;
-        user=value;authLoaded=true;gate=[null,null,null];gateSeen=[false,false,false];gateFailed=false;
-        if(user&&user.uid!==ADMIN){
-            const uid=user.uid,paths=["eventAccess/status","eventAccess/grants/"+uid+"/version","eventAccess/revoked/"+uid];
-            paths.forEach((path,i)=>gateOff.push(listen(path,v=>{
-                if(g!==authGen)return;gate[i]=v;gateSeen[i]=true;syncProtected();
-            },error=>{if(g!==authGen)return;diagnostic("guest access",error);gateFailed=true;syncProtected();})));
+        stopAccess();entered=null;retryAt=null;retryCount=0;
+        user=value;authLoaded=true;void startGate();render();
+    },error=>{authLoaded=true;user=null;stopAccess();gateFailed=true;diagnostic("auth",error);render();});
+    setInterval(()=>{
+        if(retryAt!==null&&Date.now()>=retryAt){
+            retryAt=null;gateFailed=false;void startGate();
         }
         render();
-    },error=>{diagnostic("auth",error);gateFailed=true;authLoaded=true;stopProtected();render();});
-    setInterval(render,250);
+    },250);
 }
 main().catch(error=>{diagnostic("initialization",error);put("gr-status","Unable to initialize the group room. Refresh and try again.");});
