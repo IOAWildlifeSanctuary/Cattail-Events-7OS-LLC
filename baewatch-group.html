@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cattail | The Bae Watch — Event Group</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#E96174;color:#fff;font:15px/1.5 Arial,Helvetica,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:30px 20px}
+[hidden]{display:none!important}
+.page-header{text-align:center;margin-bottom:28px}
+.logo{display:block;width:260px;max-width:80%;height:auto;margin:0 auto 14px}
+h1{font-size:34px;margin:0}
+h2{font-size:24px;color:#FFB875;margin:0 0 8px}
+h3{font-size:16px;color:#FFB875;margin:0}
+p{margin:7px 0;overflow-wrap:anywhere}
+.card{background:#B83250;border:5px solid #92243E;border-radius:10px;padding:20px;margin:0 0 24px;box-shadow:0 6px 12px rgba(80,16,32,.35)}
+.room-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.room-subtitle{color:#FFB875}
+#gr-status,#gr-feedback{min-height:24px;font-size:14px}
+#gr-topic{background:#92243E;border-radius:6px;padding:12px;margin:10px 0 14px}
+#gr-profile{margin:12px 0 15px}
+label{display:block;color:#FFB875;font-weight:bold;margin-bottom:5px}
+input{min-width:0;min-height:46px;width:100%;border:2px solid #92243E;background:#fff;color:#61172B;border-radius:6px;padding:11px;font:16px Arial,sans-serif}
+.form-row{display:flex;gap:10px;align-items:center}
+button,.nav-button{background:#92243E;border:2px solid #92243E;color:#fff;font:bold 15px Arial,sans-serif;text-decoration:none;min-height:44px;border-radius:6px;padding:12px 18px;cursor:pointer;transition:background-color .3s,color .3s,transform .3s}
+button:hover:not(:disabled),.nav-button:hover{background:#FFB875;color:#92243E;transform:translateY(-3px)}
+button:active:not(:disabled),.nav-button:active{transform:translateY(2px)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #FFB875;outline-offset:3px}
+#gr-messages{height:390px;overflow-y:auto;overflow-wrap:anywhere;background:rgba(108,18,47,.24);border:2px solid #92243E;border-radius:6px;padding:12px;margin:14px 0;scrollbar-gutter:stable}
+.gr-empty{text-align:center;font-style:italic;margin:30px 5px}
+.gr-message{background:#92243E;border:2px solid transparent;border-radius:8px;padding:12px;margin:0 0 10px}
+.gr-message.own{border-color:#FFB875}
+.gr-message-header{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.gr-name{color:#FFB875;font-weight:bold}
+.gr-time{font-size:12px;color:#fff}
+.gr-text{white-space:pre-wrap;margin:8px 0}
+.gr-reactions{display:flex;gap:8px;flex-wrap:wrap}
+.gr-reaction{border:1px solid #E96174;border-radius:20px;background:#B83250;padding:6px 12px;font-size:16px;min-height:36px;min-width:46px}
+.gr-reaction[aria-pressed="true"]{background:#FFB875;color:#92243E;border-color:#FFB875}
+.navigation{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin:32px 0}
+.nav-button{display:inline-block;text-align:center;background:#B83250;border:5px solid #92243E;box-shadow:0 6px 12px rgba(80,16,32,.35)}
+.footer{text-align:center;color:#fff;font-size:13px}
+.footer img{display:block;max-width:220px;width:70%;height:auto;margin:18px auto 0}
+@media(max-width:650px){main{padding:20px 12px}.card{padding:14px}#gr-messages{height:340px}.form-row button{padding:10px;flex-shrink:0}.navigation{flex-direction:column}.navigation a{width:100%}}
+@media(prefers-reduced-motion:reduce){button,.nav-button{transition:none;transform:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header class="page-header">
+    <img class="logo" src="images/logo3.png" alt="Cattail">
+    <h1>The Bae Watch ♡</h1>
+    <p>Event Group Conversation</p>
+</header>
+<section class="card" aria-labelledby="gr-title">
+    <header class="room-header">
+        <div>
+            <h2 id="gr-title">Your Event Group</h2>
+            <p id="gr-round" class="room-subtitle">Checking your assignment…</p>
+        </div>
+        <p id="gr-size" class="room-subtitle"></p>
+    </header>
+    <p id="gr-status" role="status" aria-live="polite">Connecting to Cattail…</p>
+    <div id="gr-room" hidden>
+        <div id="gr-topic" hidden>
+            <h3>Latest Spin the Tides topic</h3>
+            <p id="gr-topic-text"></p>
+        </div>
+        <form id="gr-profile">
+            <label for="gr-name">Your display name</label>
+            <div class="form-row">
+                <input id="gr-name" type="text" maxlength="30" autocomplete="nickname" required>
+                <button id="gr-save" type="submit">Save ♡</button>
+            </div>
+        </form>
+        <div id="gr-messages" role="log" aria-label="Group conversation" aria-live="polite">
+            <p class="gr-empty">Loading your conversation…</p>
+        </div>
+        <form id="gr-form" class="form-row">
+            <input id="gr-input" aria-label="Message" placeholder="Type a message…" maxlength="500" required disabled>
+            <button id="gr-send" type="submit" disabled>Send ♡</button>
+        </form>
+        <p id="gr-feedback" role="status"></p>
+    </div>
+    <p class="footer">Good vibes only. Respect boundaries and protect your personal information.</p>
+</section>
+<nav class="navigation" aria-label="Cattail pages">
+    <a href="baewatch.html" class="nav-button">Return to Main Lounge ♡</a>
+    <a href="waters.html" class="nav-button">Enter the Waters ♒︎</a>
+    <a href="shell.html" class="nav-button">Listen to the Shell ♫</a>
+    <a href="index.html" class="nav-button">Return to Shore ⚓︎</a>
+</nav>
+<footer class="footer"><img src="images/footer.png" alt=""></footer>
+</main>
+<script type="module" src="event-timer.js?v=1"></script>
+<script type="module" src="event-groups.js?v=2"></script>
+<script type="module" src="event-group-room.js?v=1"></script>
+</body>
+</html>
