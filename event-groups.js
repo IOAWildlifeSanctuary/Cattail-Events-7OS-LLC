@@ -1,4 +1,4 @@
-// CATTAIL | Phase 8G — advanced event group management.
+// CATTAIL | Phase 8G.2 — advanced event group management with attendance listener recovery.
 // Save as event-groups.js. Load alongside, NOT instead of, event-timer.js.
 // Host: data-cattail-groups-host. Guest pages: no host attribute.
 const CONFIG = {
@@ -544,13 +544,18 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                         if(i===0)presence=value;else if(i===1)access=value;else if(i===2)banned=value;
                         else if(i===3)assigned=value;else if(i===4)profiles=value;else spin=value;
                         loaded[i]=true;tick();
-                    },()=>{if(g===gen){failed=true;render();}})));
+                    },error=>{if(g===gen){
+                        console.warn("Cattail event groups host:",slots[i],error?.code||error?.name||"",error?.message||"");
+                        failed=true;render();
+                    }})));
                 }
                 tick();
             });
         } else {
             let user=null,gen=0,sessionOff=[],banOff=null,assignmentOff=[];
             let gate=[null,null,null],gateLoaded=[false,false,false],gateError=false;
+            let gateOpening=false,gateRetryAt=0,gateRetries=0;
+            const GATE_DELAYS=[1500,3000,6000,10000];
             let banLoaded=false,banned=false,banError=false,info=null,member=null,infoLoaded=false,memberLoaded=false,assignmentError=false;
             let presenceRef=null,registration=0,presenceBusy=false,lastBeat=0,retryAt=0,presenceError=false;
             function passAllowed() {
@@ -576,23 +581,64 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 if(assignmentOff.length||assignmentError)return;
                 const g=gen,uid=user.uid;
                 const paths=[ROOT+"/current/info",ROOT+"/current/members/"+uid];
-                paths.forEach((path,i)=>assignmentOff.push(listen(path,value=>{
-                    if(g!==gen||!eligible())return;
-                    if(i===0){info=value;infoLoaded=true;}else{member=value;memberLoaded=true;}
-                    render();
-                },()=>{if(g===gen){stopAssignments();assignmentError=true;render();}})));
+                paths.forEach((path,i)=>{
+                    if(g!==gen)return;
+                    const off=listen(path,value=>{
+                        if(g!==gen||!eligible())return;
+                        if(i===0){info=value;infoLoaded=true;}else{member=value;memberLoaded=true;}
+                        render();
+                    },error=>{if(g===gen)failSession(i===0?"assignment info":"assigned member",error);});
+                    if(g===gen)assignmentOff.push(off);else off();
+                });
             }
             function syncGate() {
                 if(!passAllowed()) {stopBan();render();return;}
                 if(!connected||banOff)return;
                 const g=gen,uid=user.uid;
-                banOff=listen("baewatch/bannedUsers/"+uid,value=>{
+                const off=listen("baewatch/bannedUsers/"+uid,value=>{
                     if(g!==gen||!passAllowed())return;
                     banned=value===true;banLoaded=true;banError=false;
                     if(banned){stopAssignments();dropPresence(true);}
                     else tick();
                     render();
-                },()=>{if(g===gen){banLoaded=false;banError=true;stopAssignments();dropPresence(true);render();}});
+                },error=>{if(g===gen)failSession("ban status",error);});
+                if(g===gen)banOff=off;else off();
+            }
+            // Cancel ALL listeners in the old generation on auth/connection changes
+            // or a cancelled read. Clear access and presence before trying again.
+            // Retain the same Firebase Auth identity; no access-rule bypass.
+            function resetSession(){
+                gen++;gateOpening=false;
+                sessionOff.splice(0).forEach(off=>off());
+                stopBan();
+                gate=[null,null,null];gateLoaded=[false,false,false];gateError=false;
+                presenceError=false;
+            }
+            function failSession(label,error){
+                console.warn("Cattail event groups:",label,error?.code||error?.name||"",error?.message||"");
+                resetSession();gateError=true;
+                gateRetryAt=connected&&user&&user.uid!==ADMIN&&gateRetries<GATE_DELAYS.length
+                    ?now()+GATE_DELAYS[gateRetries++]:0;
+                render();
+            }
+            async function startSession(){
+                if(!connected||!user||user.uid===ADMIN||gateOpening||sessionOff.length||gateError||gateRetryAt)return;
+                const g=++gen,uid=user.uid;
+                gateOpening=true;
+                try{
+                    await user.getIdToken();
+                    if(g!==gen||!connected||user?.uid!==uid)return;
+                    const paths=["eventAccess/status","eventAccess/grants/"+uid+"/version","eventAccess/revoked/"+uid];
+                    paths.forEach((path,i)=>{
+                        if(g!==gen)return;
+                        const off=listen(path,value=>{
+                            if(g!==gen)return;
+                            gate[i]=value;gateLoaded[i]=true;syncGate();tick();
+                        },error=>{if(g===gen)failSession(["guest status","guest grant","guest revocation"][i],error);});
+                        if(g===gen)sessionOff.push(off);else off();
+                    });
+                }catch(error){if(g===gen)failSession("guest token",error);}
+                finally{if(g===gen){gateOpening=false;render();}}
             }
             async function register() {
                 if(!eligible()||presenceBusy||now()<retryAt)return;
@@ -630,7 +676,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 $("cg-enter").hidden=!matched||inGroupRoom;
                 put("cg-group",matched?"Group "+member.group+" · "+member.size+(member.size===1?" guest":" guests"):"");
                 let msg=!connected?"Offline · reconnecting…":timerError?"Unable to read the event timer.":
-                    gateError||banError?"Unable to verify event access. Refresh or contact the host.":
+                    gateRetryAt?"Rechecking event access and attendance…":gateError||banError?"Unable to verify event access. Refresh or contact the host.":
                     !passAllowed()?"Waiting for an eligible guest session or valid guest pass.":banned?"Group access restricted.":
                     !banLoaded?"Checking event eligibility…":presenceError?"Attendance could not be registered. Retrying…":
                     !presenceRef?"Checking you into the event…":assignmentError?"Unable to read your assignment. Refresh to retry.":
@@ -643,32 +689,24 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 else notice.hidden=true;
             }
             function tick() {
-                if(eligible()) {beginAssignments();void register();}
+                if(gateRetryAt&&now()>=gateRetryAt){gateRetryAt=0;gateError=false;}
+                void startSession();
+                if(eligible()) {
+                    beginAssignments();void register();
+                    if(presenceRef&&infoLoaded&&memberLoaded)gateRetries=0;
+                }
                 render();
             }
             onTick=tick;
             onConnection=()=>{
-                if(!connected) {dropPresence();stopAssignments();}
-                else {
-                    if(banError){if(banOff)banOff();banOff=null;banError=false;banLoaded=false;}
-                    syncGate();
-                }
+                // Do not keep cancelled or stale listeners after disconnect/reconnect.
+                resetSession();gateRetryAt=0;gateRetries=0;
+                if(connected)void startSession();
             };
             authSDK.onAuthStateChanged(auth,next=>{
-                // Old connection deletion is best effort; server disconnect + expiry
-                // handle a tab whose authenticated account has changed.
-                gen++;sessionOff.splice(0).forEach(off=>off());stopBan();
-                user=next;gate=[null,null,null];gateLoaded=[false,false,false];gateError=false;
-                presenceError=false;lastNotice="";
-                if(user&&user.uid!==ADMIN) {
-                    const uid=user.uid,g=gen;
-                    ["eventAccess/status","eventAccess/grants/"+uid+"/version","eventAccess/revoked/"+uid].forEach((path,i)=>{
-                        sessionOff.push(listen(path,value=>{
-                            if(g!==gen)return;
-                            gate[i]=value;gateLoaded[i]=true;syncGate();tick();
-                        },()=>{if(g===gen){gateError=true;stopBan();render();}}));
-                    });
-                }
+                resetSession();gateRetryAt=0;gateRetries=0;
+                user=next;lastNotice="";
+                void startSession();
                 render();
             });
         }
