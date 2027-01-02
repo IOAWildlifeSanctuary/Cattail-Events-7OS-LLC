@@ -1,4 +1,4 @@
-// CATTAIL | Phase 8G.2 — advanced event group management with attendance listener recovery.
+// CATTAIL | Phase 9B.1 — round-boundary attendance continuity; retains Phase 8G.2 listener recovery.
 // Save as event-groups.js. Load alongside, NOT instead of, event-timer.js.
 // Host: data-cattail-groups-host. Guest pages: no host attribute.
 const CONFIG = {
@@ -19,6 +19,15 @@ const TOTAL_MS = 7200000;
 const WINDOW_MS = 180000; // Expire presence if a disconnect cleanup never arrives.
 const BEAT_MS = 45000;
 const GRACE_MS = 5000;
+// New-round assignment waits briefly for the attendance feed to settle. Recently
+// verified attendees from the immediately preceding round retain a short
+// navigation/reconnect reservation, so a split registration wave is not treated
+// as a batch of genuinely new late guests. Existing live rooms are never regrouped.
+const INITIAL_SETTLE_MS = 10000;
+const INITIAL_STABLE_MS = 3000;
+const INITIAL_MAX_WAIT_MS = 20000;
+const BOUNDARY_RECENT_MS = 20000;
+const BOUNDARY_RESERVE_MS = 30000;
 const MAX_GUESTS = 500;
 const ROUNDS = [
     "Roam Round", "Hurricane Round", "Large Group Round", "Small Group Round",
@@ -408,6 +417,25 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
             let admin=false,gen=0,offs=[],loaded=[],failed=false;
             let presence=null,access=null,banned=null,assigned=null,profiles=null,spin=null,busy=false,attemptAfter=0;
             let seenKey="",seenAt=0,reconnectedAt=0,errorMessage="",offlineSince=new Map(),displayKey="";
+            let seenFrame=null,recentOnline=new Map(),boundaryCohort=new Set(),rosterKey="",stableSince=0;
+            function clearBoundary(){
+                seenFrame=null;recentOnline.clear();boundaryCohort.clear();rosterKey="";stableSince=now();
+            }
+            function initialUids(r,roster){
+                const ids=new Set(roster.uids);
+                if(r&&sameRound(r,seenFrame)&&now()-seenAt<=BOUNDARY_RESERVE_MS){
+                    for(const uid of boundaryCohort)if(ids.size<MAX_GUESTS&&eligibleUid(uid,access,banned))ids.add(uid);
+                }
+                // Genuinely online attendees take priority over reservations.
+                // An over-cap online roster is still rejected rather than truncated.
+                return [...ids];
+            }
+            function canPublishInitial(s,manual){
+                if(!s.waiting||s.roster.uids.length<2||s.initial.length<2||s.initial.length>MAX_GUESTS)return false;
+                if(manual)return true;
+                const elapsed=now()-Math.max(seenAt,reconnectedAt);
+                return elapsed>=INITIAL_SETTLE_MS&&(now()-stableSince>=INITIAL_STABLE_MS||elapsed>=INITIAL_MAX_WAIT_MS);
+            }
             const slots=["presence","access","banned","assigned","profiles","spin"];
             function ready(){return admin&&connected&&offset!==null&&timerLoaded&&!timerError&&loaded.length===slots.length&&loaded.every(Boolean)&&!failed;}
             function hostAttendance(){return attendance(presence,access,banned,now());}
@@ -422,7 +450,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 }
                 for(const uid of offlineSince.keys())if(!Object.hasOwn(members,uid))offlineSince.delete(uid);
                 const release=new Set(Object.keys(members).filter(uid=>!eligibleUid(uid,access,banned)||(!online.has(uid)&&now()-(offlineSince.get(uid)??now())>=OFFLINE_GRACE)));
-                return {r,roster,online,active,current,members,release,waiting:active&&!current,late:roster.uids.filter(uid=>!Object.hasOwn(members,uid))};
+                return {r,roster,online,active,current,members,release,waiting:active&&!current,initial:initialUids(r,roster),late:roster.uids.filter(uid=>!Object.hasOwn(members,uid))};
             }
             const name=uid=>((typeof profiles?.[uid]?.displayName==="string"&&profiles[uid].displayName.trim())||"Guest")+" · "+uid.slice(-5);
             function redrawRooms(s){
@@ -454,7 +482,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 PAGES.forEach((p,i)=>put("cg-"+p,["Waters","Shell","Bae Watch"][i]+": "+(can?roster.byPage[i]:"—")));
                 put("cg-round",r?"Round "+r.round+" · "+ROUNDS[r.round-1]:timerLoaded?"Waiting for the next event":"Waiting for event timer…");
                 $("cg-assign").hidden=!waiting;
-                $("cg-assign").disabled=!can||busy||roster.uids.length<2||roster.uids.length>MAX_GUESTS;
+                $("cg-assign").disabled=!can||busy||roster.uids.length<2||s.initial.length>MAX_GUESTS;
                 $("cg-manage").hidden=!can||!current;
                 if(can&&current){
                     const offline=Object.keys(members).filter(uid=>!online.has(uid)).length,rooms=groupMap(members).size;
@@ -472,15 +500,16 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                     errorMessage?errorMessage:busy?"Saving group changes…":!r?"Attendance is ready. Start the event using the timer.":
                     !controlled(r.round)?"Free roam · no group assignments.":current?
                     (late.length?"Late guests are waiting for available seats or a partner.":"Groups are ready. Vacancies are filled automatically.") :
-                    roster.uids.length<2?"Waiting for at least two eligible guests.":roster.uids.length>MAX_GUESTS?
-                    "Attendance exceeds the "+MAX_GUESTS+"-guest assignment limit.":"Groups will be assigned automatically in a few seconds.";
+                    roster.uids.length<2?"Waiting for at least two eligible guests.":s.initial.length>MAX_GUESTS?
+                    "Attendance exceeds the "+MAX_GUESTS+"-guest assignment limit.":
+                    "Settling round attendance · groups will be assigned automatically shortly.";
                 put("cg-message",msg);
             }
             async function change(kind,manual=false,payload={}){
                 const s=state();
                 if(!ready()||!s.active||busy)return;
                 if(!manual&&(now()<attemptAfter||now()-seenAt<GRACE_MS||now()-reconnectedAt<GRACE_MS))return;
-                if(kind==="initial"&&(!s.waiting||s.roster.uids.length<2||s.roster.uids.length>MAX_GUESTS))return;
+                if(kind==="initial"&&!canPublishInitial(s,manual))return;
                 if(kind!=="initial"&&!s.current)return;
                 if(kind==="reconcile"&&!s.late.length&&!s.release.size)return;
                 if(kind==="topic"&&!usableSpin(spin,assigned))return;
@@ -493,8 +522,8 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                         if(g!==gen||!ready()||!sameRound(round(),r))return undefined;
                         const latest=state(),online=latest.online;
                         if(kind==="initial"){
-                            if(sameRound(existing?.info,r)||latest.roster.uids.length<2||latest.roster.uids.length>MAX_GUESTS)return undefined;
-                            return freshRecord(existing,r,latest.roster.uids,dbSDK.serverTimestamp())||undefined;
+                            if(sameRound(existing?.info,r)||!canPublishInitial(latest,manual))return undefined;
+                            return freshRecord(existing,r,latest.initial,dbSDK.serverTimestamp())||undefined;
                         }
                         if(!sameRound(existing?.info,r))return undefined;
                         if(kind==="topic"){
@@ -517,13 +546,35 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                 }finally{if(g===gen){busy=false;render();}}
             }
             function tick(){
-                const r=round(),key=r?r.eventId+":"+r.round:"";
-                if(key!==seenKey){seenKey=key;seenAt=now();attemptAfter=0;errorMessage="";offlineSince.clear();displayKey="";}
-                const s=state();render();
+                const r=round(),key=r?r.eventId+":"+r.round:"",t=now();
+                if(key!==seenKey){
+                    // Only carry a recently observed cohort across a consecutive
+                    // boundary of the SAME event with a continuously ready host.
+                    boundaryCohort=new Set();
+                    if(ready()&&t-reconnectedAt>=BOUNDARY_RECENT_MS&&t-seenAt>=BOUNDARY_RECENT_MS&&
+                       r&&seenFrame&&r.eventId===seenFrame.eventId&&r.round===seenFrame.round+1){
+                        for(const [uid,at] of recentOnline){
+                            if(t-at<=BOUNDARY_RECENT_MS&&eligibleUid(uid,access,banned))boundaryCohort.add(uid);
+                        }
+                    }
+                    if(!r||r.eventId!==seenFrame?.eventId)recentOnline.clear();
+                    seenFrame=r;seenKey=key;seenAt=t;attemptAfter=0;errorMessage="";
+                    offlineSince.clear();displayKey="";rosterKey="";stableSince=t;
+                }
+                const s=state();
+                if(ready()&&r){
+                    // Each eligible recipient is marked as observed only when
+                    // Firebase attendance is readable and currently live.
+                    for(const [uid,at] of recentOnline)if(t-at>BOUNDARY_RECENT_MS||!eligibleUid(uid,access,banned))recentOnline.delete(uid);
+                    for(const uid of s.roster.uids)recentOnline.set(uid,t);
+                    const sig=JSON.stringify([...s.roster.uids].sort());
+                    if(sig!==rosterKey){rosterKey=sig;stableSince=t;}
+                }
+                render();
                 if(s.waiting)void change("initial");
                 else if(s.current)void change("reconcile");
             }
-            onTick=tick;onConnection=()=>{reconnectedAt=now();offlineSince.clear();};
+            onTick=tick;onConnection=()=>{reconnectedAt=now();offlineSince.clear();clearBoundary();seenKey="";};
             $("cg-assign").addEventListener("click",()=>void change("initial",true));
             $("cg-place").addEventListener("click",()=>void change("reconcile",true));
             $("cg-publish-topic").addEventListener("click",()=>void change("topic",true));
@@ -536,7 +587,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
             authSDK.onAuthStateChanged(auth,user=>{
                 const g=++gen;offs.splice(0).forEach(off=>off());admin=user?.uid===ADMIN;
                 loaded=slots.map(()=>false);failed=false;presence=access=banned=assigned=profiles=spin=null;busy=false;
-                seenKey="";errorMessage="";reconnectedAt=now();attemptAfter=0;offlineSince.clear();displayKey="";
+                seenKey="";errorMessage="";reconnectedAt=now();attemptAfter=0;offlineSince.clear();displayKey="";clearBoundary();
                 if(admin){
                     const paths=[ROOT+"/presence","eventAccess","baewatch/bannedUsers",ROOT+"/current","baewatch/profiles","waters/live"];
                     paths.forEach((path,i)=>offs.push(listen(path,value=>{
@@ -546,7 +597,7 @@ body:has(#cattail-group-notice:not([hidden])) #cattail-round-notice{display:none
                         loaded[i]=true;tick();
                     },error=>{if(g===gen){
                         console.warn("Cattail event groups host:",slots[i],error?.code||error?.name||"",error?.message||"");
-                        failed=true;render();
+                        failed=true;clearBoundary();render();
                     }})));
                 }
                 tick();
